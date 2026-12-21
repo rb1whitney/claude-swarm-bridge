@@ -1,5 +1,6 @@
 """What the workflow finds out about this machine: repository, board, installed agents, test command."""
 
+import concurrent.futures
 import json
 import os
 import shutil
@@ -7,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import agents
 import comm
 
 KINDS = ("claude", "pi", "agy")
@@ -59,29 +61,94 @@ def config_path():
     return Path(os.environ.get("SWARM_CONFIG", CONFIG)).expanduser()
 
 
-def saved_team():
-    if os.environ.get("SWARM_TEAM"):
-        return os.environ["SWARM_TEAM"]
+def _load_config():
     try:
         data = json.loads(config_path().read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return None
+        return {}
     except (OSError, ValueError) as exc:
         raise comm.CommError(f"Cannot read {config_path()}: {exc}") from exc
-    team = data.get("team") if isinstance(data, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
+def _save_config(data):
+    path = config_path()
+    if not data:
+        path.unlink(missing_ok=True)
+    else:
+        comm._atomic_write(path, json.dumps(data, indent=2) + "\n")
+
+
+def saved_team():
+    if os.environ.get("SWARM_TEAM"):
+        return os.environ["SWARM_TEAM"]
+    team = _load_config().get("team")
     return team if isinstance(team, str) and team.strip() else None
 
 
 def save_team(text):
-    path = config_path()
+    data = _load_config()
     if text is None:
-        path.unlink(missing_ok=True)
+        data.pop("team", None)
     else:
-        comm._atomic_write(path, json.dumps({"team": text}, indent=2) + "\n")
+        data["team"] = text
+    _save_config(data)
+
+
+def saved_capabilities():
+    caps = _load_config().get("capabilities")
+    return caps if isinstance(caps, dict) else {}
+
+
+def save_capabilities(caps):
+    data = _load_config()
+    compact = {
+        kind: (agents.compact_cache_entry(val) if isinstance(val, dict) and "schema_version" in val else val)
+        for kind, val in caps.items()
+    }
+    data["capabilities"] = compact
+    _save_config(data)
 
 
 def installed():
     return [k for k in KINDS if shutil.which(k)]
+
+
+def _tools_of(kind, caps):
+    entry = (caps or {}).get(kind)
+    if not isinstance(entry, dict):
+        return {}
+    return entry.get("tools") if isinstance(entry.get("tools"), dict) else entry
+
+
+def _can_read(kind, caps):
+    return _tools_of(kind, caps).get("headless_read", True) is not False
+
+
+def _can_write(kind, caps):
+    return _tools_of(kind, caps).get("headless_write", True) is not False
+
+
+def effective_capabilities(have=None, repo_top=None, include_models=False, live=False):
+    """Inspect native agent settings/models (in parallel when live) and merge with cached capabilities."""
+    have = installed() if have is None else have
+    cached = saved_capabilities()
+    if live and len(have) > 1:
+        out = {}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(have)) as pool:
+            jobs = {
+                pool.submit(agents.inspect, kind, live=True, repo_top=repo_top,
+                            include_models=include_models, cached=cached.get(kind)): kind
+                for kind in have
+            }
+            for job in concurrent.futures.as_completed(jobs):
+                out[jobs[job]] = job.result()
+        return {k: out[k] for k in have if k in out}
+    return {
+        kind: agents.inspect(kind, live=live, repo_top=repo_top,
+                             include_models=include_models, cached=cached.get(kind))
+        for kind in have
+    }
 
 
 def parse_team(text):
@@ -101,17 +168,72 @@ def parse_team(text):
     return team
 
 
-def auto_team(host=None, have=None):
-    """The agent you are in leads and, if it must, reviews; somebody else builds."""
+def auto_team(host=None, have=None, caps=None):
+    """The agent you are in leads; pick a writable builder and a distinct reviewer when capabilities allow."""
     have = installed() if have is None else have
     if not have:
         raise comm.CommError("None of claude, pi or agy is on PATH, so there is nobody to ask.")
+    caps = effective_capabilities(have, include_models=False) if caps is None else caps
     order = [k for k in have if k == host] + [k for k in have if k != host]
     if len(order) == 1:
-        order *= 3  # separate sessions, so the reviewer still has not seen the builder's reasoning
-    elif len(order) == 2:
-        order.append(order[0])
-    return ",".join(order)
+        return ",".join(order * 3)
+    readable = [k for k in order if _can_read(k, caps)] or order
+    lead = readable[0]
+    others = [k for k in readable if k != lead]
+    writable_others = [k for k in others if _can_write(k, caps)]
+    if writable_others:
+        builder = writable_others[0]
+    elif _can_write(lead, caps):
+        builder = lead
+    else:
+        builder = others[0] if others else lead
+    remaining = [k for k in readable if k not in (lead, builder)]
+    if remaining:
+        reviewer = remaining[0]
+    elif builder != lead:
+        reviewer = lead
+    else:
+        reviewer = others[0] if others else lead
+    return ",".join([lead, builder, reviewer])
+
+
+def validate_team_capabilities(team, caps=None, repo_top=None):
+    """Fail fast before spending tokens if an assigned role or live-catalog model violates known capabilities."""
+    all_have = installed()
+    caps = effective_capabilities(list(dict.fromkeys([*(m["kind"] for m in team), *all_have])),
+                                  repo_top=repo_top, include_models=False) if caps is None else caps
+    for member in team:
+        entry = caps.get(member["kind"])
+        if not isinstance(entry, dict):
+            continue
+        tools = _tools_of(member["kind"], caps)
+        if tools.get("headless_read") is False:
+            live_err = (entry.get("live") or {}).get("read_error") if isinstance(entry.get("live"), dict) else None
+            reason = live_err or entry.get("read_error") or "headless read failed"
+            raise comm.CommError(f"{member['name']} cannot run in headless mode: {reason}")
+        # Only hard-fail model validation against an authoritative live catalog (never default/cache/Claude IDs).
+        models = entry.get("models")
+        if (member.get("model") and entry.get("models_source") == "live"
+                and isinstance(models, list) and models and member["model"] not in models):
+            raise comm.CommError(
+                f"{member['name']} requested unknown model '{member['model']}'. "
+                f"Available for {member['kind']}: {', '.join(models[:8])}"
+            )
+    if len(team) >= 2:
+        builder = team[1]
+        tools = _tools_of(builder["kind"], caps)
+        if tools.get("headless_write") is False:
+            entry = caps.get(builder["kind"], {})
+            live_err = (entry.get("live") or {}).get("write_error") if isinstance(entry.get("live"), dict) else None
+            reason = tools.get("write_blocked_reason") or live_err or "headless write is denied by policy"
+            full_caps = effective_capabilities(all_have, repo_top=repo_top, include_models=False) if all_have else caps
+            for k, v in caps.items():
+                full_caps[k] = v
+            suggestion = auto_team(host=team[0]["kind"], have=all_have, caps=full_caps) if all_have else None
+            hint = f" Try --team {suggestion}" if suggestion and suggestion.split(",")[1] != builder["kind"] else ""
+            raise comm.CommError(
+                f"{builder['name']} cannot edit files in headless mode ({reason}).{hint}"
+            )
 
 
 def choose_team(text=None, host=None):

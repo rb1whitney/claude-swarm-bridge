@@ -88,10 +88,15 @@ class Sandbox(unittest.TestCase):
         for tool in ("git", "sh", "grep", "true", "false", "sleep", "python3"):
             real = next(p for p in (Path(d) / tool for d in os.environ["PATH"].split(":")) if p.exists())
             (bin_dir / tool).symlink_to(real)
-        clean = {k: v for k, v in os.environ.items() if not k.startswith(("AGENT_COMM_", "SWARM_", "FAKE_"))}
+        clean = {k: v for k, v in os.environ.items()
+                 if not k.startswith(("AGENT_COMM_", "SWARM_", "FAKE_", "AGY_SETTINGS", "AGY_MANAGED", "CLAUDE_SETTINGS", "CLAUDE_MANAGED"))}
         patch = mock.patch.dict(os.environ, {
             **clean, "HOME": str(self.base), "AGENT_COMM_STATE": str(self.base / "state"),
             "AGENT_COMM_KEY_FILE": str(self.base / "board.key"), "SWARM_CONFIG": str(self.base / "swarm.json"),
+            "AGY_SETTINGS_PATH": str(self.base / "no-agy-settings.json"),
+            "AGY_MANAGED_SETTINGS_PATH": str(self.base / "no-agy-managed.json"),
+            "CLAUDE_SETTINGS_PATH": str(self.base / "no-claude-settings.json"),
+            "CLAUDE_MANAGED_SETTINGS_PATH": str(self.base / "no-claude-managed.json"),
             "FAKE_LOG": str(self.log), "PATH": str(bin_dir), "GIT_CONFIG_GLOBAL": "/dev/null",
         }, clear=True)
         patch.start()
