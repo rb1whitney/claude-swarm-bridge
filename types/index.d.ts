@@ -47,7 +47,7 @@ export type View = { topic: string; tab: Tab; isActive: boolean }
 
 declare module 'claude-code' {
   interface PluginState {
-    'swarm-hub': {
+    'swarm-bridge': {
       view: Shaped<View>
       runs: Shaped<Run[]>
       start: Shaped<Action[]>

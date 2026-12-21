@@ -1,10 +1,10 @@
 {
-  "name": "claude-swarm-hub",
+  "name": "claude-swarm-bridge",
   "owner": { "name": "rb1whitney", "url": "https://github.com/rb1whitney" },
   "metadata": { "description": "Claude, Antigravity and pi solving one problem together." },
   "plugins": [
     {
-      "name": "swarm-hub",
+      "name": "swarm-bridge",
       "source": "./",
       "description": "Claude, Antigravity and pi agree on a plan, you approve it, one builds, another reviews.",
       "category": "productivity"

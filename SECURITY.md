@@ -3,7 +3,7 @@
 ## Reporting a problem
 
 Please do not open a public issue. Use GitHub's private reporting:
-[report a vulnerability](https://github.com/rb1whitney/claude-swarm-hub/security/advisories/new). You get an answer within 7 days.
+[report a vulnerability](https://github.com/rb1whitney/claude-swarm-bridge/security/advisories/new). You get an answer within 7 days.
 Only the latest release gets fixes.
 
 ## What this plugin does on your machine

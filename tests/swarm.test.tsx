@@ -49,7 +49,7 @@ async function start($: any, on: On, first: object[] = [], reply: (argv: string[
   const cmd = (args: string, origin: unknown = { kind: 'composer' }) =>
     $.command.run({ command: 'swarm', args, origin, presentation: 'inline' }).then((r: any) => r.text as string)
   const pane = (surface = 'terminal') => $.ui.mount({
-    plugin: 'swarm-hub', surface, component: 'Pane', requestId: 'swarm',
+    plugin: 'swarm-bridge', surface, component: 'Pane', requestId: 'swarm',
     props: { title: 'Swarm', isFocused: false, bodyColumns: 100, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
   })
   const ran = (name: string) => seen.calls.filter(c => c[1] === name)
@@ -187,7 +187,7 @@ test('the line above the prompt follows the run and can be hidden', async ($, on
   expect(JSON.stringify(await band()) ?? '').not.toMatch(/plan ready/)
   await cmd('status')
   expect(JSON.stringify(await band())).toMatch(/plan ready/)
-  await $.ui.press({ plugin: 'swarm-hub', key: 'hide' } as never)
+  await $.ui.press({ plugin: 'swarm-bridge', key: 'hide' } as never)
   expect(JSON.stringify(await band()) ?? '').not.toMatch(/plan ready/)
 })
 

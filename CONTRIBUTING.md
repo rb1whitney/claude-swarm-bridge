@@ -14,7 +14,7 @@ claude plugin test .
 ```
 
 `core/` is shared, byte for byte, with the other two plugins
-([claude-swarm-hub](https://github.com/rb1whitney/claude-swarm-hub),
+([claude-swarm-bridge](https://github.com/rb1whitney/claude-swarm-bridge),
 [agy-swarm-bridge](https://github.com/rb1whitney/agy-swarm-bridge),
 [pi-swarm-bridge](https://github.com/rb1whitney/pi-swarm-bridge)). Change it in one, then follow
 [core/README.md](core/README.md) to carry it to the others.

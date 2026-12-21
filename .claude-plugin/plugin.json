@@ -1,10 +1,10 @@
 {
-  "name": "swarm-hub",
+  "name": "swarm-bridge",
   "version": "0.1.0",
   "description": "Give one problem to Claude, Antigravity and pi together: they agree on a plan, you approve it, one builds, another reviews, and you apply the tested diff.",
   "author": { "name": "rb1whitney", "url": "https://github.com/rb1whitney" },
-  "homepage": "https://github.com/rb1whitney/claude-swarm-hub",
-  "repository": "https://github.com/rb1whitney/claude-swarm-hub",
+  "homepage": "https://github.com/rb1whitney/claude-swarm-bridge",
+  "repository": "https://github.com/rb1whitney/claude-swarm-bridge",
   "license": "Apache-2.0",
   "keywords": ["swarm", "multi-agent", "code-review", "antigravity", "gemini", "pi", "worktree"],
   "types": "./types/index.d.ts",

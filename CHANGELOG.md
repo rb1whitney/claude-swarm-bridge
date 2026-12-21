@@ -19,6 +19,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The plugin is now `swarm-bridge` in `claude-swarm-bridge`, to match the pi and Antigravity ones. It was `swarm-hub`:
+  uninstall that and install this one. The commands are the same.
 - `apply` refuses when files changed after the review, names them, and applies them only with `--anyway`.
 
 ### Fixed
@@ -44,4 +46,4 @@ All notable changes to this project are documented here. The format follows
 
 - First release: give one problem to several coding agents, approve their plan, get a tested and reviewed diff, apply it.
 - `demo` runs the whole flow on a throwaway project.
-- The shared core in `core/`, identical in claude-swarm-hub, agy-swarm-bridge and pi-swarm-bridge.
+- The shared core in `core/`, identical in claude-swarm-bridge, agy-swarm-bridge and pi-swarm-bridge.

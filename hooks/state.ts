@@ -6,15 +6,15 @@ import type { Action, Post, Run, Topic, View, Worker } from '../types'
 
 type $ = EngineInterface
 
-const view = atom({ plugin: 'swarm-hub', key: 'view' } as const, { topic: '', tab: 'overview', isActive: false } as View, { shape: 'view-1' })
-const runs = atom({ plugin: 'swarm-hub', key: 'runs' } as const, [] as Run[], { shape: 'runs-1' })
-const start = atom({ plugin: 'swarm-hub', key: 'start' } as const, [] as Action[], { shape: 'start-1' })
-const topics = atom({ plugin: 'swarm-hub', key: 'topics' } as const, [] as Topic[], { shape: 'topics-1' })
-const posts = atom({ plugin: 'swarm-hub', key: 'posts' } as const, [] as Post[], { shape: 'posts-1' })
-const workers = atom({ plugin: 'swarm-hub', key: 'workers' } as const, [] as Worker[], { shape: 'workers-1' })
-const seen = atom({ plugin: 'swarm-hub', key: 'seen' } as const, [] as string[], { shape: 'seen-1' })
-const diff = atom({ plugin: 'swarm-hub', key: 'diff' } as const, '')
-const error = atom({ plugin: 'swarm-hub', key: 'error' } as const, '')
+const view = atom({ plugin: 'swarm-bridge', key: 'view' } as const, { topic: '', tab: 'overview', isActive: false } as View, { shape: 'view-1' })
+const runs = atom({ plugin: 'swarm-bridge', key: 'runs' } as const, [] as Run[], { shape: 'runs-1' })
+const start = atom({ plugin: 'swarm-bridge', key: 'start' } as const, [] as Action[], { shape: 'start-1' })
+const topics = atom({ plugin: 'swarm-bridge', key: 'topics' } as const, [] as Topic[], { shape: 'topics-1' })
+const posts = atom({ plugin: 'swarm-bridge', key: 'posts' } as const, [] as Post[], { shape: 'posts-1' })
+const workers = atom({ plugin: 'swarm-bridge', key: 'workers' } as const, [] as Worker[], { shape: 'workers-1' })
+const seen = atom({ plugin: 'swarm-bridge', key: 'seen' } as const, [] as string[], { shape: 'seen-1' })
+const diff = atom({ plugin: 'swarm-bridge', key: 'diff' } as const, '')
+const error = atom({ plugin: 'swarm-bridge', key: 'error' } as const, '')
 
 // The engine lists what a module stores by reading its source, so each value is named where it is used: here.
 export async function getView($: $): Promise<View> { return read($, view) }

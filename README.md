@@ -1,9 +1,9 @@
-# Swarm Hub for Claude Code
+# Swarm Bridge for Claude Code
 
 **Give one problem to Claude, pi and Antigravity together.** They agree on a plan, you approve it, one builds it in a
 separate worktree, another reviews it, and you apply the tested diff. All of it happens in a pane next to your chat.
 
-[![ci](https://github.com/rb1whitney/claude-swarm-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/rb1whitney/claude-swarm-hub/actions/workflows/ci.yml)
+[![ci](https://github.com/rb1whitney/claude-swarm-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/rb1whitney/claude-swarm-bridge/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 ![The swarm pane in Claude Code, showing a plan from three agents with Build it and Drop it buttons](assets/plan.png)
@@ -16,7 +16,7 @@ before any code is written costs less than a diff you throw away. Your files sta
 ## Install
 
 ```text
-/plugin install swarm-hub --marketplace rb1whitney/claude-swarm-hub
+/plugin install swarm-bridge --marketplace rb1whitney/claude-swarm-bridge
 ```
 
 You need Claude Code 2.1.353 or newer, Python 3.11 or newer, git, and at least one more agent:
@@ -116,7 +116,7 @@ More in [docs/troubleshooting.md](docs/troubleshooting.md).
 ## Uninstall
 
 ```text
-/plugin uninstall swarm-hub
+/plugin uninstall swarm-bridge
 ```
 
 Boards stay in `.agent/comm/` of each repository, and run state in `~/.cache/agent-comm/`. Delete them if you like.
