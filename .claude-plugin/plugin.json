@@ -1,0 +1,27 @@
+{
+  "name": "swarm-hub",
+  "version": "0.1.0",
+  "description": "Give one problem to Claude, Antigravity and pi together: they agree on a plan, you approve it, one builds, another reviews, and you apply the tested diff.",
+  "author": { "name": "rb1whitney", "url": "https://github.com/rb1whitney" },
+  "homepage": "https://github.com/rb1whitney/claude-swarm-hub",
+  "repository": "https://github.com/rb1whitney/claude-swarm-hub",
+  "license": "Apache-2.0",
+  "keywords": ["swarm", "multi-agent", "code-review", "antigravity", "gemini", "pi", "worktree"],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "team": {
+      "type": "string",
+      "title": "Team",
+      "description": "Who leads, builds and reviews, for example claude:haiku,pi,agy. Leave empty to pick from what is installed.",
+      "default": ""
+    },
+    "maxWorkers": {
+      "type": "number",
+      "title": "Most workers at once",
+      "description": "How many Claude workers /swarm worker may keep open at the same time.",
+      "default": 3,
+      "min": 1,
+      "max": 8
+    }
+  }
+}
