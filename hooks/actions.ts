@@ -14,6 +14,8 @@ const ARGS: Record<string, (topic: string) => string[]> = {
   apply: t => ['apply', t],
   discard: t => ['discard', t],
   cancel: t => ['cancel', t],
+  answer: t => ['answer', t, '--background', '--host', 'claude', '-'],
+  learn: t => ['learn', t],
 }
 const SAID: Record<string, string> = {
   demo: 'A real run on a throwaway project with one bug. Your own files are not involved.',
@@ -21,6 +23,7 @@ const SAID: Record<string, string> = {
   approve: 'Building in a separate worktree. You get the tested and reviewed diff.',
   change: 'Passed on to the agents.',
   say: 'They read it on their next turn.',
+  answer: 'Passed on. The plan comes next.',
 }
 
 /**
@@ -47,6 +50,11 @@ export async function perform($: $, id: string, text = '', topic = ''): Promise<
   if (r.ok && ['apply', 'discard'].includes(id)) await setView($, { tab: 'overview' as const })
   await refresh($)
   if (!r.ok) return r.err
+  if (r.out.startsWith('No swarm') && run?.brief) {
+    // Filled in, not sent: the user may want to add to it, or pick another model first.
+    const { isFilled } = await $.prompt.fill({ text: run.brief, mode: 'replace' })
+    return isFilled ? 'No swarm. Your request is in the prompt; press Enter to give it to Claude.' : r.out.trim()
+  }
   const started = /^topic=(\S+)$/m.exec(r.out)?.[1]
   if (started && TOPIC_RE.test(started)) await show($, started)
   return SAID[id] ?? (r.out.trim() || 'Done.')
@@ -69,6 +77,9 @@ export async function solve($: $, text: string): Promise<string> {
   if (!TOPIC_RE.test(topic)) return 'It started, but did not say under which name. See /swarm status.'
   await refresh($)
   await show($, topic)
+  // With no team saved, the core first asks who should work on it.
+  const run = (await getRuns($)).find(r => r.topic === topic)
+  if (run?.phase === 'asking') return `${run.summary ?? ''}\n\nAnswer in the pane, or with /swarm answer <number or team>`.trim()
   return SAID.solve!
 }
 

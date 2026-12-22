@@ -146,9 +146,54 @@ test('a result shows its diff and can be applied', async ($, on) => {
   expect(ran('apply').length).toBe(1)
 })
 
+test('questions are answered in the pane, and a suggested lesson can be kept', async ($, on) => {
+  const [asking, learned] = [[{"id": "answer", "label": "Answer", "key": "r", "primary": true, "user_only": true, "enabled": true, "reason": null, "note": null, "input": "What should they know?"}, {"id": "discard", "label": "Drop it", "key": "x", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": null, "input": null}], [{"id": "apply", "label": "Apply to my files", "key": "a", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": "the tests or the review did not pass; look at the diff first", "input": null}, {"id": "diff", "label": "See the diff", "key": "d", "primary": false, "user_only": false, "enabled": true, "reason": null, "note": null, "input": null}, {"id": "change", "label": "Change it", "key": "c", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": null, "input": "What should be different?"}, {"id": "learn", "label": "Keep the lesson", "key": "l", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": "Blameless retro suggests, for the reviewer: Do not reject what you cannot check.", "input": null}, {"id": "discard", "label": "Drop it", "key": "x", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": null, "input": null}]]
+  const waiting = { ...PLANNED, phase: 'asking', label: 'waiting for your answer', plan: null, objections: {},
+    summary: 'The agents want to know:\n- Keep the old name?', actions: asking }
+  const first = await start($, on, [waiting])
+  await first.cmd('')
+  const ui = await first.pane()
+  expect(await ui.find({ type: 'Text', text: /Keep the old name/ })).toBeTruthy()
+  await ui.unmount()
+  expect(await first.cmd('answer')).toMatch(/What should they know/)
+  await first.cmd('answer keep it')
+  expect(first.ran('answer').length).toBe(1)
+  expect(learned.find((a: { id: string }) => a.id === 'learn')!.note).toMatch(/Do not reject/)
+})
+
+test('a solve without a team shows the question instead of a promise', async ($, on) => {
+  const asking = { ...PLANNED, topic: 'fix-1', phase: 'asking', label: 'waiting for your answer', plan: null, objections: {},
+    summary: 'Who should work on this?\n1. claude: claude only', actions: [] }
+  const { cmd } = await start($, on, [asking], argv => (argv[1] === 'solve' ? { stdout: 'topic=fix-1' } : undefined))
+  expect(await cmd('solve it is broken')).toMatch(/Who should work on this[\s\S]*swarm answer <number or team>/)
+})
+
+test('the name of the run may come first, as status prints it', async ($, on) => {
+  const asking = { ...PLANNED, phase: 'asking', label: 'waiting for your answer', plan: null, objections: {},
+    actions: [{ id: 'answer', label: 'Answer', key: 'r', primary: true, user_only: true, enabled: true, reason: null, note: null, input: 'Who?' }] }
+  const { cmd, ran } = await start($, on, [{ ...asking, topic: 'newer-1' }, { ...asking, topic: 'older-1' }], argv => (argv[1] === 'answer' ? { stdout: '' } : undefined))
+  await cmd('answer older-1 3')
+  expect(JSON.stringify(ran('answer')[0])).toMatch(/older-1/)
+  expect(await cmd('answer older-1')).toMatch(/Add it after the command/)
+})
+
+test('one agent instead of a swarm puts the request in the prompt and does not send it', async ($, on) => {
+  const asking = { ...PLANNED, phase: 'asking', label: 'waiting for your answer', plan: null, objections: {}, brief: 'it is broken',
+    summary: 'Who should work on this?', actions: [{ id: 'answer', label: 'Answer', key: 'r', primary: true, user_only: true, enabled: true, reason: null, note: null, input: 'What should they know?' }] }
+  const filled: string[] = []
+  let isFilled = true
+  on('prompt.fill', (_, e) => { filled.push(e.text); return { isFilled } as never })
+  const { cmd, seen } = await start($, on, [asking], argv => (argv[1] === 'answer' ? { stdout: 'No swarm: nobody was started.\n\nit is broken' } : undefined))
+  expect(await cmd('answer 1')).toMatch(/press Enter to give it to Claude/)
+  expect(filled).toEqual(['it is broken'])
+  isFilled = false
+  expect(await cmd('answer 1')).toMatch(/nobody was started[\s\S]*it is broken/)
+  expect(seen.prompts.length).toBe(0)
+})
+
 test('only the user can spend money or change files', async ($, on) => {
   const { cmd, ran } = await start($, on, [PLANNED])
-  for (const args of ['solve x', 'demo', 'approve', 'apply', 'discard', 'change x', 'say x', 'cancel', 'team pi,agy', 'worker a b', 'stop a']) {
+  for (const args of ['solve x', 'demo', 'approve', 'apply', 'discard', 'change x', 'say x', 'answer x', 'learn', 'cancel', 'team pi,agy', 'worker a b', 'stop a']) {
     expect(await cmd(args, { kind: 'model' })).toMatch(/must be typed by the user/)
   }
   expect(ran('approve').length + ran('apply').length + ran('solve').length).toBe(0)

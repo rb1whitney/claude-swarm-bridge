@@ -15,11 +15,14 @@ const HELP = `/swarm                      open the pane
 /swarm approve              build the plan
 /swarm change <what>        change the plan or the result
 /swarm say <remark>         tell working agents something
+/swarm answer <text>        say who should work on it, or answer what the agents asked
 /swarm diff | apply | discard
+/swarm retro                what the team has learned; /swarm learn keeps a suggested lesson
 /swarm cancel               stop working agents
 /swarm status               every solve in this repository
 /swarm team [a,b,c|auto]    who leads, builds and reviews
 /swarm capabilities         the models each agent offers
+/swarm stats                how each agent has done so far
 /swarm doctor               check the setup
 /swarm dashboard [--stop]   the same view in a browser, on this machine only
 /swarm worker <name> <job>  a Claude worker that reports back; /swarm stop <name>
@@ -66,8 +69,12 @@ async function run($: $, sub: string, rest: string): Promise<string> {
     case '': await show($, (await getView($)).topic || (await current($))?.topic || ''); return 'Swarm pane open. /swarm help lists what you can do.'
     case 'solve': return solve($, rest)
     case 'demo': return perform($, 'demo')
-    case 'approve': case 'apply': case 'discard': case 'cancel': return perform($, sub, '', rest)
-    case 'change': case 'say': return perform($, sub, rest)
+    case 'approve': case 'apply': case 'discard': case 'cancel': case 'learn': return perform($, sub, '', rest)
+    case 'change': case 'say': case 'answer': {
+      // The core prints these with the run's name in front, so that form has to work too.
+      const topic = (await getRuns($)).some(r => r.topic === first) ? first : ''
+      return perform($, sub, rest.slice(topic.length).trim(), topic)
+    }
     case 'dashboard': return dashboard($, rest === '--stop')
     case 'diff': {
       const topic = rest || (await getRuns($)).find(r => r.phase === 'done')?.topic
@@ -78,6 +85,8 @@ async function run($: $, sub: string, rest: string): Promise<string> {
     case 'status': return printed($, ['status', '--host', 'claude'])
     case 'team': return printed($, ['team', '--host', 'claude', ...(rest ? [rest] : [])])
     case 'capabilities': return printed($, ['capabilities', ...(rest ? [rest] : [])])
+    case 'retro': return printed($, ['retro', '--host', 'claude'])
+    case 'stats': return printed($, ['stats', ...['--here', '--demos'].filter(o => rest.split(/\s+/).includes(o))])
     case 'doctor': return printed($, ['doctor', '--host', 'claude', ...(ctx.team ? ['--team', ctx.team] : []), ...(rest === '--live' ? ['--live'] : [])])
     case 'worker': return addWorker($, first, more.join(' ').trim())
     case 'stop': return stopWorker($, first)
@@ -87,7 +96,7 @@ async function run($: $, sub: string, rest: string): Promise<string> {
 }
 
 // Reading is open to anyone; everything else spends money or changes files, so only the user may ask for it.
-const READ_ONLY = ['', 'status', 'diff', 'capabilities', 'doctor', 'help']
+const READ_ONLY = ['', 'status', 'diff', 'capabilities', 'retro', 'stats', 'doctor', 'help']
 
 export const register: Register = (on, options) => {
   const set = (options ?? {}) as { team?: string; maxWorkers?: number }

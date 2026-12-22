@@ -133,6 +133,7 @@ async function overview($: $, e: Args<'ui.render'> & { component: 'Pane' }, run:
         ))}
       </Box>
       {run.phase === 'planned' && <Markdown text={clean(run.plan ?? '')} />}
+      {run.phase === 'asking' && <Text>{clean(run.summary ?? '')}</Text>}
       {run.phase === 'done' && (
         <Text color={run.ready ? 'success' : 'warning'}>
           {clean(run.summary ?? '').split('\n').filter(l => !/^- (See|Keep|Change|Drop) it/.test(l)).join('\n')}
@@ -228,7 +229,7 @@ async function diffView($: $, e: Args<'ui.render'> & { component: 'Pane' }) {
 
 /** One line above the prompt while agents work or wait for the user, for when the pane is closed or does not fit. */
 export async function drawBand($: $, e: Args<'ui.render'> & { component: 'AbovePrompt' }) {
-  const run = (await getRuns($)).find(r => r.is_running || ['planned', 'done'].includes(r.phase))
+  const run = (await getRuns($)).find(r => r.is_running || ['asking', 'planned', 'done'].includes(r.phase))
   if (!run || !(await getView($)).isActive) return undefined
   const { Box, Button, Text } = $.ui.resolve(e)
   const title = oneLine(run.title, 36)

@@ -1,7 +1,7 @@
 {
   "name": "swarm-bridge",
   "version": "0.1.0",
-  "description": "Give one problem to Claude, Antigravity and pi together: they agree on a plan, you approve it, one builds, another reviews, and you apply the tested diff.",
+  "description": "Give one problem to Claude, Antigravity, pi and Codex together: they agree on a plan, you approve it, one builds, another reviews, and you apply the tested diff.",
   "author": { "name": "rb1whitney", "url": "https://github.com/rb1whitney" },
   "homepage": "https://github.com/rb1whitney/claude-swarm-bridge",
   "repository": "https://github.com/rb1whitney/claude-swarm-bridge",
@@ -12,7 +12,7 @@
     "team": {
       "type": "string",
       "title": "Team",
-      "description": "Who leads, builds and reviews, for example claude:haiku,pi,agy. Leave empty to pick from what is installed.",
+      "description": "Who leads, builds and reviews, for example claude:haiku,pi,agy. Leave empty to be asked.",
       "default": ""
     },
     "maxWorkers": {
