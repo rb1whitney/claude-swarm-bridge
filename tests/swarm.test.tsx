@@ -148,7 +148,7 @@ test('a result shows its diff and can be applied', async ($, on) => {
 
 test('questions are answered in the pane, and a suggested lesson can be kept', async ($, on) => {
   const [asking, learned] = [[{"id": "answer", "label": "Answer", "key": "r", "primary": true, "user_only": true, "enabled": true, "reason": null, "note": null, "input": "What should they know?"}, {"id": "discard", "label": "Drop it", "key": "x", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": null, "input": null}], [{"id": "apply", "label": "Apply to my files", "key": "a", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": "the tests or the review did not pass; look at the diff first", "input": null}, {"id": "diff", "label": "See the diff", "key": "d", "primary": false, "user_only": false, "enabled": true, "reason": null, "note": null, "input": null}, {"id": "change", "label": "Change it", "key": "c", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": null, "input": "What should be different?"}, {"id": "learn", "label": "Keep the lesson", "key": "l", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": "Blameless retro suggests, for the reviewer: Do not reject what you cannot check.", "input": null}, {"id": "discard", "label": "Drop it", "key": "x", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": null, "input": null}]]
-  const waiting = { ...PLANNED, phase: 'asking', label: 'has questions for you', plan: null, objections: {},
+  const waiting = { ...PLANNED, phase: 'asking', label: 'waiting for your answer', plan: null, objections: {},
     summary: 'The agents want to know:\n- Keep the old name?', actions: asking }
   const first = await start($, on, [waiting])
   await first.cmd('')
@@ -162,14 +162,23 @@ test('questions are answered in the pane, and a suggested lesson can be kept', a
 })
 
 test('a solve without a team shows the question instead of a promise', async ($, on) => {
-  const asking = { ...PLANNED, topic: 'fix-1', phase: 'asking', label: 'has questions for you', plan: null, objections: {},
+  const asking = { ...PLANNED, topic: 'fix-1', phase: 'asking', label: 'waiting for your answer', plan: null, objections: {},
     summary: 'Who should work on this?\n1. claude: claude only', actions: [] }
   const { cmd } = await start($, on, [asking], argv => (argv[1] === 'solve' ? { stdout: 'topic=fix-1' } : undefined))
   expect(await cmd('solve it is broken')).toMatch(/Who should work on this[\s\S]*swarm answer <number or team>/)
 })
 
+test('the name of the run may come first, as status prints it', async ($, on) => {
+  const asking = { ...PLANNED, phase: 'asking', label: 'waiting for your answer', plan: null, objections: {},
+    actions: [{ id: 'answer', label: 'Answer', key: 'r', primary: true, user_only: true, enabled: true, reason: null, note: null, input: 'Who?' }] }
+  const { cmd, ran } = await start($, on, [{ ...asking, topic: 'newer-1' }, { ...asking, topic: 'older-1' }], argv => (argv[1] === 'answer' ? { stdout: '' } : undefined))
+  await cmd('answer older-1 3')
+  expect(JSON.stringify(ran('answer')[0])).toMatch(/older-1/)
+  expect(await cmd('answer older-1')).toMatch(/Add it after the command/)
+})
+
 test('one agent instead of a swarm puts the request in the prompt and does not send it', async ($, on) => {
-  const asking = { ...PLANNED, phase: 'asking', label: 'has questions for you', plan: null, objections: {}, brief: 'it is broken',
+  const asking = { ...PLANNED, phase: 'asking', label: 'waiting for your answer', plan: null, objections: {}, brief: 'it is broken',
     summary: 'Who should work on this?', actions: [{ id: 'answer', label: 'Answer', key: 'r', primary: true, user_only: true, enabled: true, reason: null, note: null, input: 'What should they know?' }] }
   const filled: string[] = []
   let isFilled = true

@@ -15,7 +15,7 @@ const HELP = `/swarm                      open the pane
 /swarm approve              build the plan
 /swarm change <what>        change the plan or the result
 /swarm say <remark>         tell working agents something
-/swarm answer <text>        answer what the agents asked before planning
+/swarm answer <text>        say who should work on it, or answer what the agents asked
 /swarm diff | apply | discard
 /swarm retro                what the team has learned; /swarm learn keeps a suggested lesson
 /swarm cancel               stop working agents
@@ -70,7 +70,11 @@ async function run($: $, sub: string, rest: string): Promise<string> {
     case 'solve': return solve($, rest)
     case 'demo': return perform($, 'demo')
     case 'approve': case 'apply': case 'discard': case 'cancel': case 'learn': return perform($, sub, '', rest)
-    case 'change': case 'say': case 'answer': return perform($, sub, rest)
+    case 'change': case 'say': case 'answer': {
+      // The core prints these with the run's name in front, so that form has to work too.
+      const topic = (await getRuns($)).some(r => r.topic === first) ? first : ''
+      return perform($, sub, rest.slice(topic.length).trim(), topic)
+    }
     case 'dashboard': return dashboard($, rest === '--stop')
     case 'diff': {
       const topic = rest || (await getRuns($)).find(r => r.phase === 'done')?.topic
