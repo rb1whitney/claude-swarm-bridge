@@ -161,6 +161,13 @@ test('questions are answered in the pane, and a suggested lesson can be kept', a
   expect(learned.find((a: { id: string }) => a.id === 'learn')!.note).toMatch(/Do not reject/)
 })
 
+test('a solve without a team shows the question instead of a promise', async ($, on) => {
+  const asking = { ...PLANNED, topic: 'fix-1', phase: 'asking', label: 'has questions for you', plan: null, objections: {},
+    summary: 'Who should work on this?\n1. claude: claude only', actions: [] }
+  const { cmd } = await start($, on, [asking], argv => (argv[1] === 'solve' ? { stdout: 'topic=fix-1' } : undefined))
+  expect(await cmd('solve it is broken')).toMatch(/Who should work on this[\s\S]*swarm answer 1/)
+})
+
 test('only the user can spend money or change files', async ($, on) => {
   const { cmd, ran } = await start($, on, [PLANNED])
   for (const args of ['solve x', 'demo', 'approve', 'apply', 'discard', 'change x', 'say x', 'answer x', 'learn', 'cancel', 'team pi,agy', 'worker a b', 'stop a']) {

@@ -72,6 +72,9 @@ export async function solve($: $, text: string): Promise<string> {
   if (!TOPIC_RE.test(topic)) return 'It started, but did not say under which name. See /swarm status.'
   await refresh($)
   await show($, topic)
+  // With no team saved, the core first asks who should work on it.
+  const run = (await getRuns($)).find(r => r.topic === topic)
+  if (run?.phase === 'asking') return `${run.summary ?? ''}\n\nAnswer in the pane, or with /swarm answer 1`.trim()
   return SAID.solve!
 }
 
