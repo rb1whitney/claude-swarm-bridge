@@ -79,7 +79,7 @@ export async function solve($: $, text: string): Promise<string> {
   await show($, topic)
   // With no team saved, the core first asks who should work on it.
   const run = (await getRuns($)).find(r => r.topic === topic)
-  if (run?.phase === 'asking') return `${run.summary ?? ''}\n\nAnswer in the pane, or with /swarm answer <number>`.trim()
+  if (run?.phase === 'asking') return `${run.summary ?? ''}\n\nAnswer in the pane, or with /swarm answer <number or team>`.trim()
   return SAID.solve!
 }
 

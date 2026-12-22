@@ -165,7 +165,7 @@ test('a solve without a team shows the question instead of a promise', async ($,
   const asking = { ...PLANNED, topic: 'fix-1', phase: 'asking', label: 'has questions for you', plan: null, objections: {},
     summary: 'Who should work on this?\n1. claude: claude only', actions: [] }
   const { cmd } = await start($, on, [asking], argv => (argv[1] === 'solve' ? { stdout: 'topic=fix-1' } : undefined))
-  expect(await cmd('solve it is broken')).toMatch(/Who should work on this[\s\S]*swarm answer <number>/)
+  expect(await cmd('solve it is broken')).toMatch(/Who should work on this[\s\S]*swarm answer <number or team>/)
 })
 
 test('one agent instead of a swarm puts the request in the prompt and does not send it', async ($, on) => {
