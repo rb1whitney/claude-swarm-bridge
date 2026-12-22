@@ -20,8 +20,8 @@ before any code is written costs less than a diff you throw away. Your files sta
 ```
 
 You need Claude Code 2.1.353 or newer, Python 3.11 or newer, git, and at least one more agent:
-[pi](https://github.com/earendil-works/pi) or [Antigravity](https://antigravity.google) (`agy`). With Claude alone it still
-works; Claude then plays every role.
+[pi](https://github.com/earendil-works/pi), [Antigravity](https://antigravity.google) (`agy`) or
+[Codex](https://developers.openai.com/codex/cli) (`codex`). With Claude alone it still works; Claude then plays every role.
 
 It is tested on Linux with every change. macOS likely works too: it ran on a MacBook, and the tests run there weekly.
 
