@@ -146,9 +146,24 @@ test('a result shows its diff and can be applied', async ($, on) => {
   expect(ran('apply').length).toBe(1)
 })
 
+test('questions are answered in the pane, and a suggested lesson can be kept', async ($, on) => {
+  const [asking, learned] = [[{"id": "answer", "label": "Answer", "key": "r", "primary": true, "user_only": true, "enabled": true, "reason": null, "note": null, "input": "What should they know?"}, {"id": "discard", "label": "Drop it", "key": "x", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": null, "input": null}], [{"id": "apply", "label": "Apply to my files", "key": "a", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": "the tests or the review did not pass; look at the diff first", "input": null}, {"id": "diff", "label": "See the diff", "key": "d", "primary": false, "user_only": false, "enabled": true, "reason": null, "note": null, "input": null}, {"id": "change", "label": "Change it", "key": "c", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": null, "input": "What should be different?"}, {"id": "learn", "label": "Keep the lesson", "key": "l", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": "Blameless retro suggests, for the reviewer: Do not reject what you cannot check.", "input": null}, {"id": "discard", "label": "Drop it", "key": "x", "primary": false, "user_only": true, "enabled": true, "reason": null, "note": null, "input": null}]]
+  const waiting = { ...PLANNED, phase: 'asking', label: 'has questions for you', plan: null, objections: {},
+    summary: 'The agents want to know:\n- Keep the old name?', actions: asking }
+  const first = await start($, on, [waiting])
+  await first.cmd('')
+  const ui = await first.pane()
+  expect(await ui.find({ type: 'Text', text: /Keep the old name/ })).toBeTruthy()
+  await ui.unmount()
+  expect(await first.cmd('answer')).toMatch(/What should they know/)
+  await first.cmd('answer keep it')
+  expect(first.ran('answer').length).toBe(1)
+  expect(learned.find((a: { id: string }) => a.id === 'learn')!.note).toMatch(/Do not reject/)
+})
+
 test('only the user can spend money or change files', async ($, on) => {
   const { cmd, ran } = await start($, on, [PLANNED])
-  for (const args of ['solve x', 'demo', 'approve', 'apply', 'discard', 'change x', 'say x', 'cancel', 'team pi,agy', 'worker a b', 'stop a']) {
+  for (const args of ['solve x', 'demo', 'approve', 'apply', 'discard', 'change x', 'say x', 'answer x', 'learn', 'cancel', 'team pi,agy', 'worker a b', 'stop a']) {
     expect(await cmd(args, { kind: 'model' })).toMatch(/must be typed by the user/)
   }
   expect(ran('approve').length + ran('apply').length + ran('solve').length).toBe(0)

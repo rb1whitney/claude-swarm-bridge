@@ -14,6 +14,8 @@ const ARGS: Record<string, (topic: string) => string[]> = {
   apply: t => ['apply', t],
   discard: t => ['discard', t],
   cancel: t => ['cancel', t],
+  answer: t => ['answer', t, '--background', '--host', 'claude', '-'],
+  learn: t => ['learn', t],
 }
 const SAID: Record<string, string> = {
   demo: 'A real run on a throwaway project with one bug. Your own files are not involved.',
@@ -21,6 +23,7 @@ const SAID: Record<string, string> = {
   approve: 'Building in a separate worktree. You get the tested and reviewed diff.',
   change: 'Passed on to the agents.',
   say: 'They read it on their next turn.',
+  answer: 'Passed on. The plan comes next.',
 }
 
 /**
