@@ -23,6 +23,8 @@ You need Claude Code 2.1.353 or newer, Python 3.11 or newer, git, and at least o
 [pi](https://github.com/earendil-works/pi) or [Antigravity](https://antigravity.google) (`agy`). With Claude alone it still
 works; Claude then plays every role.
 
+It is tested on Linux with every change. macOS likely works too: it ran on a MacBook, and the tests run there weekly.
+
 ## First run in 60 seconds
 
 ```text
