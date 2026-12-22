@@ -57,6 +57,9 @@ export async function perform($: $, id: string, text = '', topic = ''): Promise<
   }
   const started = /^topic=(\S+)$/m.exec(r.out)?.[1]
   if (started && TOPIC_RE.test(started)) await show($, started)
+  if (id === 'demo' && (await getRuns($)).find(r => r.topic === started)?.phase === 'asking') {
+    return 'Who should work on it? The pane shows your agents. Choose there, or with /swarm answer <number or team>.'
+  }
   return SAID[id] ?? (r.out.trim() || 'Done.')
 }
 

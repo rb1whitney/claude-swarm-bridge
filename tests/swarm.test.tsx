@@ -177,6 +177,12 @@ test('the name of the run may come first, as status prints it', async ($, on) =>
   expect(await cmd('answer older-1')).toMatch(/Add it after the command/)
 })
 
+test('a demo without a team says where to choose one', async ($, on) => {
+  const asking = { ...PLANNED, topic: 'demo-1', phase: 'asking', label: 'waiting for your answer', plan: null, objections: {}, actions: [] }
+  const { cmd } = await start($, on, [asking], argv => (argv[1] === 'demo' ? { stdout: 'topic=demo-1' } : undefined))
+  expect(await cmd('demo')).toMatch(/Who should work on it[\s\S]*swarm answer <number or team>/)
+})
+
 test('one agent instead of a swarm puts the request in the prompt and does not send it', async ($, on) => {
   const asking = { ...PLANNED, phase: 'asking', label: 'waiting for your answer', plan: null, objections: {}, brief: 'it is broken',
     summary: 'Who should work on this?', actions: [{ id: 'answer', label: 'Answer', key: 'r', primary: true, user_only: true, enabled: true, reason: null, note: null, input: 'What should they know?' }] }
