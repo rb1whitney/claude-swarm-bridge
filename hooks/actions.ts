@@ -7,7 +7,7 @@ const SOLVE_USAGE = 'Say what to solve: /swarm solve the login page logs people 
 const team = () => (ctx.team ? ['--team', ctx.team] : [])
 // How each of the core's actions is run. Text goes over stdin, so nothing in it can turn into an option.
 const ARGS: Record<string, (topic: string) => string[]> = {
-  demo: () => ['demo', '--background', '--host', 'claude', ...team()],
+  demo: () => ['demo', '--background', '--host', 'claude'],
   approve: t => ['approve', '--background', '--host', 'claude', t],
   change: t => ['change', t, '--background', '--host', 'claude', '-'],
   say: t => ['say', t, '-'],
@@ -57,6 +57,9 @@ export async function perform($: $, id: string, text = '', topic = ''): Promise<
   }
   const started = /^topic=(\S+)$/m.exec(r.out)?.[1]
   if (started && TOPIC_RE.test(started)) await show($, started)
+  if (id === 'demo' && (await getRuns($)).find(r => r.topic === started)?.phase === 'asking') {
+    return 'Who should work on it? The pane shows your agents. Choose there, or with /swarm answer <number or team>.'
+  }
   return SAID[id] ?? (r.out.trim() || 'Done.')
 }
 
