@@ -36,7 +36,7 @@ type Ran = { ok: boolean; out: string; err: string }
 async function python($: $, script: string, args: string[], stdin?: string): Promise<Ran> {
   try {
     const r = await $.process.run(['python3', '-B', `${$.plugin.root}/core/${script}`, ...args],
-      { cwd: ctx.cwd, stdin, timeoutMs: 60_000 })
+      { cwd: ctx.cwd, stdin, timeoutMs: args.includes('--live') ? 180_000 : 60_000 })
     // The last line is the reason; anything before it is notes.
     const err = r.stderr.trim().split('\n').pop() ?? ''
     return { ok: r.exitCode === 0, out: r.stdout, err: clean(err.replace(/^(swarm|comm\.py): /, ''), 400) }

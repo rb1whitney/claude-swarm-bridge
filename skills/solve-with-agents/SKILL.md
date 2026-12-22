@@ -19,6 +19,7 @@ one agent builds it in a separate git worktree, another reviews it, and the user
   - `python3 -B <path>/core/swarm.py show <topic>` prints a plan or a result.
   - `python3 -B <path>/core/swarm.py board <topic>` prints the discussion.
   - `python3 -B <path>/core/swarm.py diff <topic>` prints the result as a diff.
+  - `python3 -B <path>/core/swarm.py capabilities --json` lists the models each installed agent offers.
 
 ## What only the user does
 

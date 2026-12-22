@@ -17,386 +17,13 @@ from pathlib import Path
 import comm
 
 TURN_SECONDS = int(os.environ.get("SWARM_TURN_SECONDS", "900"))
-PROBE_SECONDS = int(os.environ.get("SWARM_PROBE_SECONDS", "90"))
-LIVE_CACHE_TTL = 24 * 3600
+TRY_SECONDS = 120
+LIST_SECONDS = 30
+# What Claude Code always accepts. It has no command that lists models; a full model name works too.
+CLAUDE_MODELS = ["sonnet", "opus", "haiku"]
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+_MODEL_RE = re.compile(r"[A-Za-z0-9][\w./:@+\[\]-]*")
 DEFAULT_URL = "http://127.0.0.1:6767"
-
-CAPABILITIES = {
-    "claude": {
-        "headless_read": True,
-        "headless_write": True,
-        "headless_shell": False,
-        "enforces_allowlist": True,
-        "denied_write_paths": [],
-        "interactive_protocols": ["bg-attach"],
-        "default_models": ["sonnet", "opus", "haiku"],
-    },
-    "pi": {
-        "headless_read": True,
-        "headless_write": True,
-        "headless_shell": False,
-        "enforces_allowlist": False,
-        "denied_write_paths": [],
-        "interactive_protocols": [],
-        "default_models": [],
-    },
-    "agy": {
-        "headless_read": True,
-        "headless_write": True,
-        "headless_shell": False,
-        "enforces_allowlist": False,
-        "denied_write_paths": [],
-        "interactive_protocols": ["acp", "hub"],
-        "default_models": [],
-    },
-}
-
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-_AGY_MODEL_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]{2,})(?:\t|\s{2,}).+$")
-_WRITE_TOOL_RE = re.compile(
-    r"^\s*(write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|"
-    r"apply_patch|write|edit|multiedit)\s*(?:\(\s*(.*?)\s*\))?\s*$",
-    re.IGNORECASE,
-)
-_GLOBAL_WILDCARDS = frozenset({"", "*", "**", "/**", "./**", "./*"})
-_GLOBAL_MCP_DENY = frozenset({"mcp", "mcp(*)", "mcp(**)", "mcp__*"})
-
-
-def _settings_tiers(kind, repo_top=None):
-    """Ordered (tier, path) list from lowest to highest precedence: user < project < local < managed."""
-    tiers = []
-    repo = Path(repo_top).expanduser() if repo_top else None
-    if kind == "agy":
-        user_path = os.environ.get("AGY_SETTINGS_PATH") or "~/.gemini/antigravity-cli/settings.json"
-        tiers.append(("user", Path(user_path).expanduser()))
-        if repo:
-            tiers.append(("project", repo / ".agents" / "settings.json"))
-            tiers.append(("local", repo / ".agents" / "settings.local.json"))
-        managed_override = os.environ.get("AGY_MANAGED_SETTINGS_PATH")
-        if managed_override:
-            tiers.append(("managed", Path(managed_override).expanduser()))
-        else:
-            tiers.append(("managed", Path("/Library/Application Support/Antigravity/managed-settings.json")))
-            tiers.append(("managed", Path("/etc/antigravity/managed-settings.json")))
-    elif kind == "claude":
-        cfg_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude")).expanduser()
-        user_path = os.environ.get("CLAUDE_SETTINGS_PATH") or str(cfg_dir / "settings.json")
-        tiers.append(("user", Path(user_path).expanduser()))
-        if repo:
-            tiers.append(("project", repo / ".claude" / "settings.json"))
-            tiers.append(("local", repo / ".claude" / "settings.local.json"))
-        managed_override = os.environ.get("CLAUDE_MANAGED_SETTINGS_PATH")
-        if managed_override:
-            tiers.append(("managed", Path(managed_override).expanduser()))
-        else:
-            tiers.append(("managed", Path("/Library/Application Support/ClaudeCode/managed-settings.json")))
-            tiers.append(("managed", Path("/etc/claude-code/managed-settings.json")))
-    return tiers
-
-
-def _read_policy_settings(tier_paths):
-    """Extract only non-secret policy & model fields in precedence order (lowest -> highest tier)."""
-    sources = []
-    fingerprint = {}
-    merged = {
-        "model": None,
-        "agent_mode": None,
-        "tool_permission": None,
-        "allow_non_workspace_access": None,
-        "allow": [],
-        "ask": [],
-        "deny": [],
-    }
-    for entry in tier_paths:
-        raw = entry[1] if isinstance(entry, tuple) else entry
-        path = Path(raw).expanduser()
-        if not path.is_file():
-            continue
-        try:
-            st = path.stat()
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if not isinstance(data, dict):
-            continue
-        sources.append(str(path))
-        fingerprint[str(path)] = [st.st_mtime_ns, st.st_size]
-        if isinstance(data.get("model"), str) and data["model"].strip():
-            merged["model"] = data["model"].strip()
-        if isinstance(data.get("agentMode"), str):
-            merged["agent_mode"] = data["agentMode"]
-        if isinstance(data.get("toolPermission"), str):
-            merged["tool_permission"] = data["toolPermission"]
-        if isinstance(data.get("allowNonWorkspaceAccess"), bool):
-            merged["allow_non_workspace_access"] = data["allowNonWorkspaceAccess"]
-        perms = data.get("permissions")
-        if isinstance(perms, dict):
-            if isinstance(perms.get("defaultMode"), str):
-                merged["agent_mode"] = perms["defaultMode"]
-            for bucket in ("allow", "ask", "deny"):
-                vals = perms.get(bucket)
-                if isinstance(vals, list):
-                    merged[bucket].extend(str(v) for v in vals if isinstance(v, str))
-    for bucket in ("allow", "ask", "deny"):
-        merged[bucket] = list(dict.fromkeys(merged[bucket]))
-    return sources, fingerprint, merged
-
-
-def _parse_agy_models(text):
-    """Extract model IDs from `agy models` output after stripping ANSI codes and spinner frames."""
-    cleaned = _ANSI_RE.sub("", text).replace("\r", "\n")
-    found = []
-    for line in cleaned.splitlines():
-        match = _AGY_MODEL_RE.match(line.strip())
-        if not match:
-            continue
-        mid = match.group(1)
-        if ("-" in mid or "." in mid) and mid.lower() not in ("model", "models", "id", "name"):
-            found.append(mid)
-    return list(dict.fromkeys(found))
-
-
-def _discover_models(kind, configured_model=None):
-    """Return (models_list, source) where source is 'live' or 'default'."""
-    base = list(CAPABILITIES.get(kind, {}).get("default_models", []))
-    if kind == "agy" and shutil.which("agy"):
-        env = {**os.environ, "AGENT_COMM_HOOKS": "0", "SWARM_TURN": "1"}
-        try:
-            with tempfile.TemporaryDirectory(prefix="swarm-models-") as tmp:
-                r = subprocess.run(["agy", "models"], cwd=tmp, env=env, capture_output=True,
-                                   text=True, timeout=15, stdin=subprocess.DEVNULL)
-            if r.returncode == 0:
-                parsed = _parse_agy_models(r.stdout + "\n" + r.stderr)
-                if parsed:
-                    return parsed, "live"
-        except (OSError, subprocess.SubprocessError):
-            pass
-    if configured_model and kind == "claude" and configured_model not in base:
-        base.append(configured_model)
-    return base, "default"
-
-
-def _analyze_write_rules(policy):
-    """Return (global_blocker_reason, denied_write_paths) from permissions.deny and permissions.ask."""
-    blocker = None
-    denied_paths = []
-    for bucket in ("deny", "ask"):
-        for rule in policy.get(bucket, []):
-            match = _WRITE_TOOL_RE.match(rule)
-            if not match:
-                continue
-            spec = (match.group(2) or "").strip()
-            if spec in _GLOBAL_WILDCARDS:
-                if blocker is None:
-                    why = "headless mode auto-denies ask rules" if bucket == "ask" else "denied by policy"
-                    blocker = f"{rule} is in permissions.{bucket} ({why})"
-            elif spec not in denied_paths:
-                denied_paths.append(spec)
-    return blocker, denied_paths
-
-
-def _mcp_allowed(policy):
-    """False only when MCP is globally denied (bare mcp, mcp(*), mcp(**), or mcp__*)."""
-    return not any(r.strip().lower() in _GLOBAL_MCP_DENY for r in policy.get("deny", []))
-
-
-def compact_cache_entry(manifest):
-    """Privacy-safe subset of a manifest suitable for persisting in swarm.json (no raw rule text or paths)."""
-    return {
-        "models": list(manifest.get("models") or []),
-        "models_source": manifest.get("models_source", "default"),
-        "fingerprint": dict(manifest.get("fingerprint") or {}),
-        "live": dict(manifest["live"]) if isinstance(manifest.get("live"), dict) else None,
-    }
-
-
-def inspect(kind, live=False, settings_paths=None, repo_top=None, include_models=True, cached=None, backend=None):
-    """Build a normalized v1 Agent Capability Manifest from native config, model catalog, and optional live probe."""
-    base = CAPABILITIES.get(kind, {
-        "headless_read": True,
-        "headless_write": True,
-        "headless_shell": False,
-        "enforces_allowlist": False,
-        "denied_write_paths": [],
-        "interactive_protocols": [],
-        "default_models": [],
-    })
-    tier_paths = _settings_tiers(kind, repo_top=repo_top) if settings_paths is None else settings_paths
-    sources, fingerprint, policy = _read_policy_settings(tier_paths)
-    if include_models:
-        models, models_source = _discover_models(kind, policy["model"])
-    else:
-        models = list(base.get("default_models", []))
-        if kind == "claude" and policy["model"] and policy["model"] not in models:
-            models.append(policy["model"])
-        models_source = "default"
-
-    write_blocker, policy_denied_paths = _analyze_write_rules(policy)
-    headless_read = base["headless_read"]
-    headless_write = base["headless_write"] and write_blocker is None
-    denied_paths = list(dict.fromkeys([*base.get("denied_write_paths", []), *policy_denied_paths]))
-
-    manifest = {
-        "schema_version": 1,
-        "kind": kind,
-        "installed": shutil.which(kind) is not None,
-        "default_model": policy["model"],
-        "models": models,
-        "models_source": models_source,
-        "fingerprint": fingerprint,
-        "config": {
-            "sources": sources,
-            "agent_mode": policy["agent_mode"],
-            "tool_permission": policy["tool_permission"],
-            "allow_non_workspace_access": policy["allow_non_workspace_access"],
-        },
-        "permissions": {
-            "allow_count": len(policy["allow"]),
-            "ask_count": len(policy["ask"]),
-            "deny_count": len(policy["deny"]),
-            "ask": policy["ask"],
-            "deny": policy["deny"],
-            "mcp_allowed": _mcp_allowed(policy),
-        },
-        "tools": {
-            "enforces_allowlist": base["enforces_allowlist"],
-            "headless_read": headless_read,
-            "headless_write": headless_write,
-            "headless_shell": base["headless_shell"],
-            "write_blocked_reason": write_blocker,
-            "denied_write_paths": denied_paths,
-        },
-        "approval": {
-            "headless_mode": "auto-deny",
-            "interactive_protocols": list(base.get("interactive_protocols", [])),
-        },
-        "live": None,
-    }
-
-    # Replay cached catalog & live probe results ONLY when settings fingerprint still matches and TTL is fresh.
-    if isinstance(cached, dict):
-        if not manifest["models"] and isinstance(cached.get("models"), list) and cached["models"]:
-            manifest["models"] = list(cached["models"])
-            manifest["models_source"] = "cache"
-        cached_live = cached.get("live")
-        same_fp = cached.get("fingerprint") == fingerprint
-        fresh_ttl = (
-            isinstance(cached_live, dict)
-            and isinstance(cached_live.get("probed_at"), (int, float))
-            and (time.time() - cached_live["probed_at"]) <= LIVE_CACHE_TTL
-        )
-        if same_fp and fresh_ttl:
-            manifest["live"] = dict(cached_live)
-            if cached_live.get("headless_read") is False:
-                manifest["tools"]["headless_read"] = False
-            if cached_live.get("headless_write") is False:
-                manifest["tools"]["headless_write"] = False
-                manifest["tools"]["write_blocked_reason"] = (
-                    manifest["tools"]["write_blocked_reason"] or cached_live.get("write_error")
-                )
-
-    if live:
-        probed = probe(kind, backend=backend)
-        manifest["live"] = {
-            "headless_read": probed["headless_read"],
-            "headless_write": probed["headless_write"],
-            "read_error": probed["read_error"],
-            "write_error": probed["write_error"],
-            "probed_at": probed["probed_at"],
-        }
-        if not probed["headless_read"]:
-            manifest["tools"]["headless_read"] = False
-        if not probed["headless_write"]:
-            manifest["tools"]["headless_write"] = False
-            manifest["tools"]["write_blocked_reason"] = (
-                manifest["tools"]["write_blocked_reason"] or probed["write_error"]
-            )
-    return manifest
-
-
-def capabilities(kind, overrides=None):
-    """Return normalized tools/capability view for an agent kind from defaults and optional manifest overrides."""
-    base = CAPABILITIES.get(kind, {
-        "headless_read": True,
-        "headless_write": True,
-        "headless_shell": False,
-        "enforces_allowlist": False,
-        "denied_write_paths": [],
-    })
-    tools = {
-        "headless_read": base["headless_read"],
-        "headless_write": base["headless_write"],
-        "headless_shell": base["headless_shell"],
-        "enforces_allowlist": base["enforces_allowlist"],
-        "denied_write_paths": list(base.get("denied_write_paths", [])),
-        "write_blocked_reason": None,
-    }
-    extra = (overrides or {}).get(kind)
-    if isinstance(extra, dict):
-        src = extra.get("tools") if isinstance(extra.get("tools"), dict) else extra
-        for key in ("headless_read", "headless_write", "headless_shell", "enforces_allowlist", "write_blocked_reason"):
-            if key in src:
-                tools[key] = src[key]
-        if isinstance(src.get("denied_write_paths"), list):
-            tools["denied_write_paths"] = list(src["denied_write_paths"])
-    return tools
-
-
-def prompt_rules(kind, write, caps=None, builder_caps=None):
-    """Return extra prompt constraints derived from the agent's headless capability profile."""
-    caps = capabilities(kind) if caps is None else (caps.get("tools") if isinstance(caps.get("tools"), dict) else caps)
-    b_caps = (builder_caps.get("tools") if isinstance(builder_caps, dict) and isinstance(builder_caps.get("tools"), dict)
-              else builder_caps)
-    rules = []
-    if not caps.get("enforces_allowlist", False) and not caps.get("headless_shell", False):
-        allowed = "file-read and file-edit tools" if write else "file-read tools"
-        rules.append(
-            f"Headless mode: do not call shell or command tools; use {allowed} only (the workflow runs checks for you)."
-        )
-    denied = list(caps.get("denied_write_paths") or []) if write else []
-    if isinstance(b_caps, dict) and b_caps.get("denied_write_paths"):
-        denied = list(dict.fromkeys([*denied, *b_caps["denied_write_paths"]]))
-    if denied:
-        rules.append(f"Policy-denied write paths (do not plan or attempt edits here): {', '.join(denied)}.")
-    return " ".join(rules)
-
-
-def probe(kind, model=None, backend=None):
-    """Empirically verify headless read and write capabilities for an agent kind in a throwaway folder."""
-    runner = backend or CliBackend(timeout=PROBE_SECONDS)
-    member = {"name": kind, "kind": kind, "model": model}
-    result = {
-        "headless_read": False,
-        "headless_write": False,
-        "read_error": None,
-        "write_error": None,
-        "probed_at": round(time.time(), 3),
-    }
-    with tempfile.TemporaryDirectory(prefix=f"swarm-probe-{kind}-") as tmp:
-        try:
-            runner.turn(member, "Reply with the single word ready. Do not call any tools or shell commands.", tmp, False)
-            result["headless_read"] = True
-        except comm.CommError as exc:
-            result["read_error"] = comm._printable(str(exc), 200)
-            result["write_error"] = "skipped because read probe failed"
-            return result
-        target = Path(tmp) / "probe.txt"
-        target.write_text("before\n", encoding="utf-8")
-        try:
-            runner.turn(
-                member,
-                "Edit probe.txt so its contents change from before to after. "
-                "Use file-edit/write tools only; do not call shell or command tools.",
-                tmp,
-                True,
-            )
-            if "after" in target.read_text(encoding="utf-8"):
-                result["headless_write"] = True
-            else:
-                result["write_error"] = f"{kind} did not modify probe.txt in headless write mode"
-        except comm.CommError as exc:
-            result["write_error"] = comm._printable(str(exc), 200)
-    return result
 
 _running, _guard = set(), threading.Lock()
 _stopping = False
@@ -445,19 +72,15 @@ def stop_all():
 class CliBackend:
     """One command per turn. The thread is in the prompt, so no session has to stay alive."""
 
-    def __init__(self, timeout=None):
-        self.timeout = TURN_SECONDS if timeout is None else timeout
-
     def check(self, team):
         missing = sorted({m["kind"] for m in team if shutil.which(m["kind"]) is None})
         if missing:
             raise comm.CommError(f"Not on PATH: {', '.join(missing)}. Install it, or choose others with --team.")
 
     @staticmethod
-    def command(member, prompt, write, timeout=None):
+    def command(member, prompt, write):
         """(argv, stdin). Nobody is offered a shell: the builder edits files and the workflow runs the checks."""
         kind, model = member["kind"], member.get("model")
-        secs = TURN_SECONDS if timeout is None else timeout
         if kind == "claude":
             cmd = ["claude", "-p", "--no-session-persistence", "--strict-mcp-config",
                    "--tools", "Read,Grep,Glob,Edit,Write" if write else "Read,Grep,Glob"]
@@ -469,18 +92,18 @@ class CliBackend:
             cmd = ["pi", "-p", "--no-session", "--no-approve", "--no-mcp",
                    "--tools", "read,grep,find,ls,edit,write" if write else "read,grep,find,ls"]
         else:
-            cmd = ["agy", "--mode", "accept-edits" if write else "plan", "--print-timeout", f"{secs}s"]
+            cmd = ["agy", "--mode", "accept-edits" if write else "plan", "--print-timeout", f"{TURN_SECONDS}s"]
         if model:
             cmd += ["--model", model]
         if kind == "claude":
             return cmd, prompt
         return (cmd + [prompt] if kind == "pi" else cmd + ["-p", prompt]), None
 
-    def turn(self, member, prompt, cwd, write):
-        cmd, stdin = self.command(member, prompt, write, timeout=self.timeout)
+    def turn(self, member, prompt, cwd, write, seconds=TURN_SECONDS + 15):
+        cmd, stdin = self.command(member, prompt, write)
         # SWARM_TURN keeps this project's own plugins quiet inside the agents they start.
         env = {**os.environ, "AGENT_COMM_HOOKS": "0", "SWARM_TURN": "1"}
-        code, out, err = run(cmd, cwd, self.timeout + 15, stdin, env)
+        code, out, err = run(cmd, cwd, seconds, stdin, env)
         if code != 0 or not out.strip():
             detail = (err.strip() or out.strip() or "no output").splitlines()[-1]
             raise comm.CommError(
@@ -490,6 +113,55 @@ class CliBackend:
 
     def where(self, member):
         return None
+
+
+def _parse_agy_models(text):
+    """`agy models` prints an id, then a tab or a gap, then a name, with a spinner in front."""
+    rows = (re.split(r"\t|\s{2,}", line.strip()) for line in _ANSI_RE.sub("", text).replace("\r", "\n").splitlines())
+    ids = [r[0] for r in rows if len(r) > 1 and _MODEL_RE.fullmatch(r[0]) and re.search(r"[-.]", r[0])]
+    return list(dict.fromkeys(ids))
+
+
+def _parse_pi_models(text):
+    """`pi --list-models` prints a table that starts with provider and model; pi takes them as provider/model."""
+    rows = [line.split() for line in _ANSI_RE.sub("", text).splitlines()]
+    head = next((i for i, r in enumerate(rows) if r[:2] == ["provider", "model"]), len(rows))
+    ids = [f"{r[0]}/{r[1]}" for r in rows[head + 1:] if len(r) > 2]
+    return list(dict.fromkeys(i for i in ids if _MODEL_RE.fullmatch(i)))
+
+
+LISTS = {"agy": (["agy", "models"], _parse_agy_models), "pi": (["pi", "--list-models"], _parse_pi_models)}
+
+
+def capabilities(kind):
+    """The models an agent offers, from the agent itself: {models, source: live|default, error}. Reads no settings."""
+    if kind not in LISTS:
+        return {"models": list(CLAUDE_MODELS), "source": "default", "error": None}
+    cmd, parse = LISTS[kind]
+    # An empty folder: a repository's own extensions have no say in what is listed.
+    with tempfile.TemporaryDirectory(prefix="swarm-models-") as folder:
+        try:
+            code, out, err = run(cmd, folder, LIST_SECONDS,
+                                 env={**os.environ, "AGENT_COMM_HOOKS": "0", "SWARM_TURN": "1"})
+        except OSError as exc:
+            return {"models": [], "source": "live", "error": str(exc)}
+    models = parse(out) if code == 0 else []
+    why = None if models else comm._printable(((err.strip() or out.strip() or "no output").splitlines())[-1], 200)
+    return {"models": models, "source": "live", "error": why}
+
+
+def try_out(member, write):
+    """One real turn in an empty folder: what is wrong with this agent, or None."""
+    task = "Create a file named ready.txt that contains the word ready. Then reply" if write else "Reply"
+    with tempfile.TemporaryDirectory(prefix="swarm-try-") as folder:
+        try:
+            CliBackend().turn(member, f"{task} with the single word ready.", folder, write, TRY_SECONDS)
+        except comm.CommError as exc:
+            return str(exc)
+        if write and not (Path(folder) / "ready.txt").is_file():
+            return (f"{member['name']} answers, but did not create the file it was asked for. Allow {member['kind']} "
+                    "to edit files without asking, or let another agent build: team lead,builder,reviewer")
+    return None
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

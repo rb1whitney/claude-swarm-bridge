@@ -5,11 +5,13 @@ Every command works on the repository you are in. Nothing touches your checkout 
 """
 
 import argparse
+import concurrent.futures
 import contextlib
 import fcntl
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -151,7 +153,8 @@ def actions(state, running):
 def card(info, opener):
     """A short note to the user about one run: what is going on and the keys for what they can do now.
 
-    `opener` is how this host opens the live view, such as `/swarm-watch`. Hooks show it to the user only."""
+    `opener` is how this host opens the live view, such as `/swarm-bridge:watch`.
+    Hooks show it to the user only."""
     title = " ".join(str(info["title"]).split())[:100]
     head = f"**Swarm: {info['label']}**: {title}"
     if info["is_running"]:
@@ -215,7 +218,6 @@ def start(problem, top, root, args):
     if args.notify:
         comm._name(args.notify, "notify")
     team = env.choose_team(args.team, args.host)
-    env.validate_team_capabilities(team, repo_top=top)
     backend = agents.backend("omnigent" if args.omnigent else "cli")
     backend.check(team)
     topic = args.topic or slug(problem)
@@ -324,7 +326,6 @@ def cmd_approve(args):
     # An interrupted or failed build can be approved again; it continues from the files in the worktree.
     if not run.s.get("plan_id") or run.s["phase"] not in ("planned", "building", "failed", "cancelled"):
         raise comm.CommError(f"'{run.topic}' is {LABELS[run.s['phase']]}; there is no plan waiting for approval.")
-    env.validate_team_capabilities(run.team, repo_top=run.s.get("repo"))
     run.backend.check(run.team)
     run.save(phase="building", step="starting", error=None, notify=args.notify or run.s.get("notify"))
     run.post("swarm", "reply", f"The user approved plan {run.s['plan_id']}.")
@@ -344,7 +345,6 @@ def cmd_change(args):
         update = {"phase": "building", "request": True}
     else:
         raise comm.CommError(f"'{run.topic}' is {LABELS[run.s['phase']]}; only a plan or a result can be changed.")
-    env.validate_team_capabilities(run.team, repo_top=run.s.get("repo"))
     run.backend.check(run.team)
     run.post(flow.USER, "reply", text.strip())
     run.save(**update, step="starting", notify=args.notify or run.s.get("notify"))
@@ -352,11 +352,10 @@ def cmd_change(args):
 
 
 def cmd_say(args):
-    run = load(args.topic)
-    text = sys.stdin.read() if args.text == ["-"] else " ".join(args.text)
-    if not text.strip():
+    text = (sys.stdin.read() if args.text == ["-"] else " ".join(args.text)).strip()
+    if not text:
         raise comm.CommError("Say something.")
-    print(run.post(flow.USER, "reply", text.strip()))
+    print(load(args.topic).post(flow.USER, "reply", text))
     return 0
 
 
@@ -551,121 +550,58 @@ def cmd_team(args):
     if args.team == "auto":
         env.save_team(None)
     elif args.team:
-        parsed = env.choose_team(args.team)  # refuse to save what would not work
-        env.validate_team_capabilities(parsed, repo_top=env.repo_top(args.cwd))
+        env.choose_team(args.team)  # refuse to save what would not work
         env.save_team(args.team)
     team = env.choose_team(host=args.host)
-    source = "SWARM_TEAM" if os.environ.get("SWARM_TEAM") else ("saved" if env.saved_team() else "auto")
-    print(f"Team: {env.describe(team)}  ({source})")
+    print(f"Team: {env.describe(team)}{'' if env.saved_team() else '  (picked from what is installed)'}")
     return 0
-
-
-def _public_manifest(m):
-    """Machine-readable manifest safe for model context (rule counts instead of raw internal rule strings)."""
-    return {
-        "schema_version": m["schema_version"],
-        "kind": m["kind"],
-        "installed": m["installed"],
-        "default_model": m["default_model"],
-        "models": m["models"],
-        "models_source": m.get("models_source", "default"),
-        "config": {
-            "agent_mode": m["config"]["agent_mode"],
-            "tool_permission": m["config"]["tool_permission"],
-            "allow_non_workspace_access": m["config"]["allow_non_workspace_access"],
-        },
-        "permissions": {
-            "allow_count": m["permissions"]["allow_count"],
-            "ask_count": m["permissions"]["ask_count"],
-            "deny_count": m["permissions"]["deny_count"],
-            "mcp_allowed": m["permissions"]["mcp_allowed"],
-        },
-        "tools": m["tools"],
-        "approval": m["approval"],
-        "live": m["live"],
-    }
-
-
-def _cap_summary(manifest):
-    tools = manifest["tools"]
-    cfg = manifest["config"]
-    parts = [
-        f"read={'yes' if tools['headless_read'] else 'no'}",
-        f"write={'yes' if tools['headless_write'] else 'no'}",
-        f"allowlist={'cli' if tools['enforces_allowlist'] else 'prompt'}",
-    ]
-    if cfg.get("agent_mode"):
-        parts.append(f"mode={cfg['agent_mode']}")
-    if manifest.get("default_model"):
-        parts.append(f"default={manifest['default_model']}")
-    if manifest.get("models"):
-        parts.append(f"models={len(manifest['models'])}")
-    if tools.get("write_blocked_reason"):
-        parts.append(f"write_blocked: {tools['write_blocked_reason']}")
-    return ", ".join(parts)
 
 
 def cmd_capabilities(args):
-    top = env.repo_top(args.cwd)
-    manifests = env.effective_capabilities(repo_top=top, include_models=True, live=args.live)
-    if args.live and manifests:
-        env.save_capabilities(manifests)
+    kinds = [args.agent] if args.agent else env.installed()
+    if args.agent and not shutil.which(args.agent):
+        raise comm.CommError(f"{args.agent} is not on PATH.")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(kinds))) as pool:
+        found = dict(zip(kinds, pool.map(agents.capabilities, kinds), strict=True))
     if args.json:
-        pub = {k: _public_manifest(v) for k, v in manifests.items()}
-        print(json.dumps({"schema_version": 1, "agents": pub}, indent=2))
+        print(json.dumps({"schema_version": 1, "agents": found}))
         return 0
-    for kind, m in manifests.items():
-        print(f"{kind}: {_cap_summary(m)}")
-        if m["models"]:
-            print(f"  models: {', '.join(m['models'])}")
-        if m["tools"]["denied_write_paths"]:
-            print(f"  denied_write_paths: {', '.join(m['tools']['denied_write_paths'])}")
-        if sys.stdout.isatty() and m["permissions"]["ask"]:
-            print(f"  ask:    {', '.join(m['permissions']['ask'])}")
-        if m["approval"]["interactive_protocols"]:
-            print(f"  interactive: {', '.join(m['approval']['interactive_protocols'])}")
+    for kind, info in found.items():
+        more = " (a full model name works too)" if info["source"] == "default" else ""
+        note = f": no list ({info['error']})" if info["error"] else f", {len(info['models'])} models{more}"
+        print(f"{kind}{note}")
+        # As a team takes them, so a line can be copied.
+        print("".join(f"  {kind}:{m}\n" for m in info["models"]), end="")
+    print("\nUse them in a team of lead,builder,reviewer: solve --team or team" if found else "No agent is on PATH.")
     return 0
 
 
+def try_team(text, host):
+    """Each agent of the team does what a solve will ask of it: the builder edits a file, the others answer."""
+    try:
+        team = env.choose_team(text, host)
+    except comm.CommError:
+        return []  # doctor has said why
+    # The same agent and model in two reading roles is one question, not two.
+    jobs = {(m["kind"], m["model"], i == 1): m for i, m in enumerate(team) if shutil.which(m["kind"])}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(jobs))) as pool:
+        wrong = list(pool.map(agents.try_out, jobs.values(), [write for _, _, write in jobs]))
+    return [{"level": "fail" if problem else "ok", "name": f"{kind} {'edits' if write else 'answers'}",
+             "text": problem or f"yes{f' [{model}]' if model else ''}"}
+            for (kind, model, write), problem in zip(jobs, wrong, strict=True)]
+
+
 def cmd_doctor(args):
-    top = env.repo_top(args.cwd)
-    found = env.doctor(args.cwd, args.host)
-    manifests = env.effective_capabilities(repo_top=top, include_models=args.live, live=args.live)
-    if manifests:
-        if args.live:
-            env.save_capabilities(manifests)
-        for kind, m in manifests.items():
-            tools = m["tools"]
-            if args.live:
-                live = m.get("live") or {}
-                if live.get("headless_read"):
-                    found.append({"level": "ok", "name": f"{kind} answers", "text": "yes"})
-                else:
-                    found.append({
-                        "level": "fail",
-                        "name": f"{kind} answers",
-                        "text": live.get("read_error") or "failed",
-                    })
-            level = "fail" if not tools["headless_read"] else ("ok" if tools["headless_write"] else "warn")
-            found.append({"level": level, "name": f"{kind} caps", "text": _cap_summary(m),
-                          "capabilities": _public_manifest(m)})
-        if not any(m["tools"]["headless_write"] for m in manifests.values()):
-            found.append({"level": "fail", "name": "builder", "text": "no installed agent can edit files in headless mode"})
-        for item in found:
-            if item["name"] == "team":
-                try:
-                    team = env.choose_team(getattr(args, "team", None), host=args.host)
-                    env.validate_team_capabilities(team, caps=manifests, repo_top=top)
-                    item["level"], item["text"] = "ok", env.describe(team)
-                except comm.CommError as exc:
-                    item["level"], item["text"] = "fail", str(exc)
+    found = env.doctor(args.cwd, args.host, args.team)
+    if args.live:
+        found += try_team(args.team, args.host)
     if args.json:
-        print(json.dumps(found, indent=2))
+        print(json.dumps(found))
     else:
         for c in found:
             print(f"{c['level']:<5}{c['name']:<15}{c['text']}")
         if not any(c["level"] == "fail" for c in found):
-            print("\nAll set." + ("" if args.live else " To also check that each agent is logged in: doctor --live"))
+            print("\nAll set." + ("" if args.live else " To try each agent of the team for real: doctor --live"))
     return 1 if any(c["level"] == "fail" for c in found) else 0
 
 
@@ -818,12 +754,13 @@ def parser():
     p.add_argument("--json", action="store_true")
     p = add("team", cmd_team, "show or set who leads, builds and reviews")
     p.add_argument("team", nargs="?", help="for example claude:haiku,pi,agy; 'auto' goes back to picking for you")
-    p = add("doctor", cmd_doctor, "check that everything is in place")
-    p.add_argument("--team", help="check a specific lead,builder,reviewer team")
-    p.add_argument("--live", action="store_true", help="also verify live read/write probes for each agent")
+    p = add("capabilities", cmd_capabilities, "list the models each installed agent offers")
+    p.add_argument("agent", nargs="?", choices=env.KINDS, help="only this one")
     p.add_argument("--json", action="store_true")
-    p = add("capabilities", cmd_capabilities, "show each agent's models, config, permissions and headless capabilities")
-    p.add_argument("--live", action="store_true", help="also run live read/write probes and cache results")
+    p = add("doctor", cmd_doctor, "check that everything is in place")
+    p.add_argument("--team", help="check this team instead of the saved one")
+    p.add_argument("--live", action="store_true",
+                   help="also give each agent of the team one tiny turn; the builder edits a file")
     p.add_argument("--json", action="store_true")
     p = add("watch", cmd_watch, "a live view in the terminal, with a key for each thing you can do now")
     p.add_argument("--window", action="store_true", help="open it in a new terminal window or tmux split, and return")

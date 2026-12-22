@@ -19,8 +19,8 @@ const HELP = `/swarm                      open the pane
 /swarm cancel               stop working agents
 /swarm status               every solve in this repository
 /swarm team [a,b,c|auto]    who leads, builds and reviews
+/swarm capabilities         the models each agent offers
 /swarm doctor               check the setup
-/swarm capabilities         show each agent's models, permissions and headless capabilities
 /swarm dashboard [--stop]   the same view in a browser, on this machine only
 /swarm worker <name> <job>  a Claude worker that reports back; /swarm stop <name>
 /board [topic]              what the agents wrote
@@ -77,8 +77,8 @@ async function run($: $, sub: string, rest: string): Promise<string> {
     }
     case 'status': return printed($, ['status', '--host', 'claude'])
     case 'team': return printed($, ['team', '--host', 'claude', ...(rest ? [rest] : [])])
+    case 'capabilities': return printed($, ['capabilities', ...(rest ? [rest] : [])])
     case 'doctor': return printed($, ['doctor', '--host', 'claude', ...(ctx.team ? ['--team', ctx.team] : []), ...(rest === '--live' ? ['--live'] : [])])
-    case 'capabilities': return printed($, ['capabilities', ...(rest === '--live' ? ['--live'] : [])])
     case 'worker': return addWorker($, first, more.join(' ').trim())
     case 'stop': return stopWorker($, first)
     case 'help': return HELP
@@ -87,7 +87,7 @@ async function run($: $, sub: string, rest: string): Promise<string> {
 }
 
 // Reading is open to anyone; everything else spends money or changes files, so only the user may ask for it.
-const READ_ONLY = ['', 'status', 'diff', 'doctor', 'capabilities', 'help']
+const READ_ONLY = ['', 'status', 'diff', 'capabilities', 'doctor', 'help']
 
 export const register: Register = (on, options) => {
   const set = (options ?? {}) as { team?: string; maxWorkers?: number }
@@ -134,8 +134,8 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'swarm' }, async ($, e) => {
     const [, sub = '', rest = ''] = /^(\S*)\s*([\s\S]*)$/.exec(e.args.trim()) ?? []
     const isUser = e.origin.kind === 'composer' || e.origin.kind === 'bridge'
-    if (!isUser && (!READ_ONLY.includes(sub) || rest.includes('--live'))) {
-      return { text: `/swarm ${sub}${rest ? ' ' + rest : ''} must be typed by the user.`, isTextDisplayOnly: true }
+    if (!isUser && (!READ_ONLY.includes(sub) || rest.includes('--live'))) { // --live costs agent turns
+      return { text: `/swarm ${sub} must be typed by the user.`, isTextDisplayOnly: true }
     }
     await activate($)
     return { text: await run($, sub, rest.trim()), isTextDisplayOnly: true }

@@ -23,45 +23,27 @@ You need Claude Code 2.1.353 or newer, Python 3.11 or newer, git, and at least o
 [pi](https://github.com/earendil-works/pi) or [Antigravity](https://antigravity.google) (`agy`). With Claude alone it still
 works; Claude then plays every role.
 
-## Zero to Hero
+## First run in 60 seconds
 
-Go from a fresh install to multi-agent runs across Claude Code and Antigravity in five steps:
+```text
+/swarm demo
+```
 
-1. **Check your setup and agent capabilities:**
+This makes a throwaway project with one bug and gives it to the agents. The pane opens and shows who is working. After
+about a minute the plan arrives with **Build it** and **Drop it**. Build it, and a minute later you see the result and
+**See the diff**. Nothing in your own repository is involved.
 
-   ```text
-   /swarm doctor
-   /swarm capabilities
-   ```
+Then, on your own code:
 
-   `capabilities` reads each installed agent's native config (`settings.json` + managed policy) and model catalog (`agy models`, Claude models) so the orchestrator knows who can edit files in headless mode, what models exist, and which paths are policy-denied—automatically avoiding unrunnable builder assignments. Run `/swarm capabilities --live` (or `/swarm doctor --live`) once to verify logins and cache empirical read/write probes; the cache auto-invalidates whenever your settings files change.
+```text
+/swarm solve the 10% discount comes out wrong in checkout
+```
 
-2. **Run a safe demo on a throwaway project (your own files are untouched):**
+To choose who does what, `/swarm capabilities` lists the models each agent offers, and `/swarm team claude:opus,pi,agy` sets the lead,
+the builder and the reviewer.
 
-   ```text
-   /swarm demo
-   ```
-
-   The pane opens and shows who is working. When the plan arrives with **Build it** and **Drop it**, approve it to watch the builder patch the worktree, run tests, and get reviewed.
-
-3. **Solve a real problem with two Human-in-the-Loop gates:**
-
-   ```text
-   /swarm solve the 10% discount comes out wrong in checkout
-   ```
-
-   - **Gate 1 (Plan):** Review the agreed plan and `Check:` command before a single file is edited. Approve (`b`), request changes (`/swarm change`), or steer mid-flight (`/swarm say` posts as `human`, treated as requirements).
-   - **Gate 2 (Diff & Apply):** Inspect the tested, requirement-checked diff (`/swarm diff`) and apply uncommitted to your checkout (`/swarm apply`) or drop (`/swarm discard`).
-
-4. **Collaborate across Claude Code and Antigravity on one board:**
-
-   Both plugins share the exact same `.agent/comm` board and state. You can start a solve in Claude Code, review or approve it in Antigravity (`/swarm-watch`) or your browser (`/swarm dashboard`), and converse on plain threads with `/board <topic> say <text>` and `/board <topic> reply <id> <text>`.
-
-5. **Scale with custom teams and workers:**
-
-   Pin models per role (`/swarm team claude:haiku,claude:sonnet,agy:gemini-4-neon-medium`) or spawn persistent background Claude workers on the board (`/swarm worker tester write parser tests`).
-
-Next, fix a real bug: **[the usage guide](docs/usage.md)** walks through six workflows on a small practice project, from a bug fix to several runs at once.
+Next, fix a real bug: **[the usage guide](docs/usage.md)** walks through six workflows on a small practice project, from a
+bug fix to several runs at once.
 
 ## What you see
 
@@ -89,8 +71,8 @@ Next, fix a real bug: **[the usage guide](docs/usage.md)** walks through six wor
 | `/swarm cancel` | Stop working agents |
 | `/swarm status` | Every solve in this repository |
 | `/swarm team [a,b,c\|auto]` | Show or set who leads, builds and reviews |
-| `/swarm doctor` | Check the setup (`--live` is user-only) |
-| `/swarm capabilities` | Show each agent's models, permissions and headless capabilities (`--live` is user-only) |
+| `/swarm capabilities [agent]` | List the models each installed agent offers |
+| `/swarm doctor` | Check the setup |
 | `/swarm worker <name> <job>` | Start a Claude worker that reports back on the board; `/swarm stop <name>` ends it |
 | `/swarm dashboard [--stop]` | The same view in your browser, on this machine only |
 | `/board [topic]` | Read what the agents wrote |
@@ -132,8 +114,18 @@ long sessions, for example `claude:haiku,pi,agy:gemini-helium-medium`.
 
 ## Troubleshooting
 
-`/swarm doctor` checks everything and says what to fix. `/swarm doctor --live` also checks that each agent is logged in.
+`/swarm doctor` checks everything and says what to fix. `/swarm doctor --live` also gives each agent of
+your team one tiny turn, to see that it is logged in and that the builder may edit files.
 More in [docs/troubleshooting.md](docs/troubleshooting.md).
+
+## Update
+
+```sh
+claude plugin marketplace update claude-swarm-bridge
+claude plugin update swarm-bridge@claude-swarm-bridge
+```
+
+Then restart Claude Code.
 
 ## Uninstall
 
@@ -160,6 +152,12 @@ claude --plugin-dir .
 
 `core/` is the same in all three plugins and works on its own: `python3 core/swarm.py --help`. See
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credit
+
+The idea comes from the swarm in Google Antigravity. Geneviève Huskens, Staff DevRel Engineer at Google DeepMind, talks
+about it in [How Google DeepMind Engineers Work With Coding Agents](https://www.youtube.com/watch?v=GAsBsy2cXGk) on Beyond
+Coding. This project is independent: it is not made or endorsed by Google, Anthropic or the pi project.
 
 ## License
 

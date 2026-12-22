@@ -28,3 +28,8 @@ claude plugin test .
 
 By contributing you agree to license your work under the Apache License 2.0 ([LICENSE](LICENSE)) and to follow the
 [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Releasing
+
+Raise `version` in `.claude-plugin/plugin.json` for every release. Claude Code updates a plugin only when that number
+changes, so without it people keep the old copy.
