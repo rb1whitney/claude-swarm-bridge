@@ -31,7 +31,7 @@ It is tested on Linux with every change. macOS likely works too: it ran on a Mac
 /swarm demo
 ```
 
-This makes a throwaway project with one bug and asks which of your agents should fix it, unless you have a saved team. Type `/swarm answer 1` to use
+This makes a throwaway project with one bug and asks which of your agents should fix it. Type `/swarm answer 1` to use
 only Claude, or pick another team. The agents use your own accounts. The pane opens and shows who is working. After
 about a minute the plan arrives with **Build it** and **Drop it**. Build it, and a minute later you see the result and
 **See the diff**. Nothing in your own repository is involved.

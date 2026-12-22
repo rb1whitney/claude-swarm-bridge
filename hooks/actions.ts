@@ -7,7 +7,7 @@ const SOLVE_USAGE = 'Say what to solve: /swarm solve the login page logs people 
 const team = () => (ctx.team ? ['--team', ctx.team] : [])
 // How each of the core's actions is run. Text goes over stdin, so nothing in it can turn into an option.
 const ARGS: Record<string, (topic: string) => string[]> = {
-  demo: () => ['demo', '--background', '--host', 'claude', ...team()],
+  demo: () => ['demo', '--background', '--host', 'claude'],
   approve: t => ['approve', '--background', '--host', 'claude', t],
   change: t => ['change', t, '--background', '--host', 'claude', '-'],
   say: t => ['say', t, '-'],
