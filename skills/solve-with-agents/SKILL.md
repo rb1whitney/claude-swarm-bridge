@@ -13,6 +13,7 @@ one agent builds it in a separate git worktree, another reviews it, and the user
 - **Suggest it** when the user faces a bug or change that would profit from a second opinion, a plan before code, or an
   independent review. Tell them the command, for example `/swarm solve the login page logs people out`. Mention
   `/swarm demo` if they have not tried it.
+- **Do not suggest it** for a small bug with a clear request. One agent is as good there, and much cheaper.
 - **Read** solves when the user asks about them. The script is `../../core/swarm.py`, relative to this skill's folder; use
   its full path and run it in the user's repository:
   - `python3 -B <path>/core/swarm.py status` lists every solve and its phase.

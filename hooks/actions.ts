@@ -50,6 +50,11 @@ export async function perform($: $, id: string, text = '', topic = ''): Promise<
   if (r.ok && ['apply', 'discard'].includes(id)) await setView($, { tab: 'overview' as const })
   await refresh($)
   if (!r.ok) return r.err
+  if (r.out.startsWith('No swarm') && run?.brief) {
+    // Filled in, not sent: the user may want to add to it, or pick another model first.
+    const { isFilled } = await $.prompt.fill({ text: run.brief, mode: 'replace' })
+    return isFilled ? 'No swarm. Your request is in the prompt; press Enter to give it to Claude.' : r.out.trim()
+  }
   const started = /^topic=(\S+)$/m.exec(r.out)?.[1]
   if (started && TOPIC_RE.test(started)) await show($, started)
   return SAID[id] ?? (r.out.trim() || 'Done.')
@@ -74,7 +79,7 @@ export async function solve($: $, text: string): Promise<string> {
   await show($, topic)
   // With no team saved, the core first asks who should work on it.
   const run = (await getRuns($)).find(r => r.topic === topic)
-  if (run?.phase === 'asking') return `${run.summary ?? ''}\n\nAnswer in the pane, or with /swarm answer 1`.trim()
+  if (run?.phase === 'asking') return `${run.summary ?? ''}\n\nAnswer in the pane, or with /swarm answer <number>`.trim()
   return SAID.solve!
 }
 
