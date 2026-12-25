@@ -80,7 +80,7 @@ test('solve sends the problem over stdin and its options as arguments', async ($
   expect(seen.calls[i]?.slice(1)).toEqual(
     ['solve', '--background', '--host', 'claude', '--check', 'npm run t', '--team', 'claude,pi', '-'])
   expect(seen.stdins[i]).toBe(`it's "broken"; $(id)`)
-  expect(await cmd('solve')).toMatch(/Say what to solve/)
+  expect(await cmd('solve')).toMatch(/What would you like to solve/)
 })
 
 test('the configured team is used', { options: { team: 'pi,claude:haiku' } }, async ($, on) => {
@@ -314,4 +314,14 @@ test('plain board topics are listed, and the user can answer and mark posts as s
     $.command.run({ command: 'board', args, origin: { kind } as never, presentation: 'inline' as never }).then((r: any) => r.text as string)
   expect(await board('chat reply 002-pi thanks')).toBe('Posted on chat.')
   expect(await board('chat say hi', 'model')).toMatch(/must be typed by the user/)
+})
+
+test('team subcommands split arguments and approve forwards --parallel', async ($, on) => {
+  const { seen, cmd } = await start($, on, [PLANNED])
+  await cmd('team save regular agy,claude:sonnet,agy')
+  const teamCall = seen.calls.find(c => c[1] === 'team')
+  expect(teamCall?.slice(1)).toEqual(['team', '--host', 'claude', 'save', 'regular', 'agy,claude:sonnet,agy'])
+  await cmd('approve --parallel fix-login-1')
+  const appCall = seen.calls.find(c => c[1] === 'approve')
+  expect(appCall?.slice(1)).toEqual(['approve', '--background', '--host', 'claude', '--parallel', 'fix-login-1'])
 })

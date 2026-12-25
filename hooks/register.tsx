@@ -12,7 +12,7 @@ const IDLE_TICKS = 5 // with nobody working, look only every fifth time
 const HELP = `/swarm                      open the pane
 /swarm solve <problem>      agents discuss it and bring you a plan
 /swarm demo                 see it work on a throwaway project
-/swarm approve              build the plan
+/swarm approve [--parallel] build the plan (add --parallel for approved SPLIT workstreams)
 /swarm change <what>        change the plan or the result
 /swarm say <remark>         tell working agents something
 /swarm answer <text>        say who should work on it, or answer what the agents asked
@@ -20,7 +20,7 @@ const HELP = `/swarm                      open the pane
 /swarm retro                what the team has learned; /swarm learn keeps a suggested lesson
 /swarm cancel               stop working agents
 /swarm status               every solve in this repository
-/swarm team [a,b,c|auto]    who leads, builds and reviews
+/swarm team [spec|preset|save|use|list|delete|auto|window on|off]  manage teams, presets, and watch window
 /swarm capabilities         the models each agent offers
 /swarm stats                how each agent has done so far
 /swarm doctor               check the setup
@@ -69,7 +69,13 @@ async function run($: $, sub: string, rest: string): Promise<string> {
     case '': await show($, (await getView($)).topic || (await current($))?.topic || ''); return 'Swarm pane open. /swarm help lists what you can do.'
     case 'solve': return solve($, rest)
     case 'demo': return perform($, 'demo')
-    case 'approve': case 'apply': case 'discard': case 'cancel': case 'learn': return perform($, sub, '', rest)
+    case 'approve': {
+      const tokens = rest.split(/\s+/).filter(Boolean)
+      const parallel = tokens.includes('--parallel')
+      const topic = tokens.find(t => t !== '--parallel') ?? ''
+      return perform($, 'approve', parallel ? '--parallel' : '', topic)
+    }
+    case 'apply': case 'discard': case 'cancel': case 'learn': return perform($, sub, '', rest)
     case 'change': case 'say': case 'answer': {
       // The core prints these with the run's name in front, so that form has to work too.
       const topic = (await getRuns($)).some(r => r.topic === first) ? first : ''
@@ -83,7 +89,7 @@ async function run($: $, sub: string, rest: string): Promise<string> {
       return 'The diff is in the pane.'
     }
     case 'status': return printed($, ['status', '--host', 'claude'])
-    case 'team': return printed($, ['team', '--host', 'claude', ...(rest ? [rest] : [])])
+    case 'team': return printed($, ['team', '--host', 'claude', ...(rest ? rest.split(/\s+/) : [])])
     case 'capabilities': return printed($, ['capabilities', ...(rest ? [rest] : [])])
     case 'retro': return printed($, ['retro', '--host', 'claude'])
     case 'stats': return printed($, ['stats', ...['--here', '--demos'].filter(o => rest.split(/\s+/).includes(o))])

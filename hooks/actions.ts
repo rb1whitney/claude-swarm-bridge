@@ -3,12 +3,12 @@ import { TOPIC_RE, comm, ctx, current, refresh, show, swarm } from './core'
 import type { $ } from './core'
 import { getRuns, getStart, setView } from './state'
 
-const SOLVE_USAGE = 'Say what to solve: /swarm solve the login page logs people out'
+const SOLVE_USAGE = 'What would you like to solve? Example: /swarm solve the login page logs people out (single agent is the default unless a swarm is needed).'
 const team = () => (ctx.team ? ['--team', ctx.team] : [])
 // How each of the core's actions is run. Text goes over stdin, so nothing in it can turn into an option.
-const ARGS: Record<string, (topic: string) => string[]> = {
+const ARGS: Record<string, (topic: string, extra?: string) => string[]> = {
   demo: () => ['demo', '--background', '--host', 'claude'],
-  approve: t => ['approve', '--background', '--host', 'claude', t],
+  approve: (t, extra) => ['approve', '--background', '--host', 'claude', ...(extra === '--parallel' ? ['--parallel'] : []), t],
   change: t => ['change', t, '--background', '--host', 'claude', '-'],
   say: t => ['say', t, '-'],
   apply: t => ['apply', t],
@@ -44,7 +44,7 @@ export async function perform($: $, id: string, text = '', topic = ''): Promise<
     await show($, run!.topic, 'diff')
     return 'The diff is in the pane.'
   }
-  const args = ARGS[id]?.(run?.topic ?? '').filter(a => a !== '')
+  const args = ARGS[id]?.(run?.topic ?? '', text)?.filter(a => a !== '')
   if (!args) return `There is no ${id} here.`
   const r = await swarm($, args, action.input ? text.trim() : undefined)
   if (r.ok && ['apply', 'discard'].includes(id)) await setView($, { tab: 'overview' as const })
