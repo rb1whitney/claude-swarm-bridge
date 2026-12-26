@@ -66,7 +66,7 @@ async function run($: $, sub: string, rest: string): Promise<string> {
   const [first = '', ...more] = rest.split(/\s+/)
   switch (sub) {
     // Pin the run on screen: with none picked, "the newest" would change when another one starts or ends.
-    case '': await show($, (await getView($)).topic || (await current($))?.topic || ''); return 'Swarm pane open. /swarm help lists what you can do.'
+    case '': await show($, (await getView($)).topic || (await current($))?.topic || '', 'overview', true); return 'Swarm pane open. /swarm help lists what you can do.'
     case 'solve': return solve($, rest)
     case 'demo': return perform($, 'demo')
     case 'approve': {
@@ -151,7 +151,7 @@ export const register: Register = (on, options) => {
     }
     await activate($)
     const shown = topic || (await getView($)).topic || (await getRuns($))[0]?.topic || ''
-    await show($, shown, 'talk')
+    await show($, shown, 'talk', true)
     return { text: shown ? `Discussion of ${shown} is in the pane.` : 'No discussion yet. Start one: /swarm solve <problem>',
       isTextDisplayOnly: true }
   })
