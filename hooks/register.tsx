@@ -75,7 +75,17 @@ async function run($: $, sub: string, rest: string): Promise<string> {
       const topic = tokens.find(t => t !== '--parallel') ?? ''
       return perform($, 'approve', parallel ? '--parallel' : '', topic)
     }
-    case 'apply': case 'discard': case 'cancel': case 'learn': return perform($, sub, '', rest)
+    case 'apply': {
+      const tokens = rest.split(/\s+/).filter(Boolean)
+      const anyway = tokens.includes('--anyway')
+      const topic = tokens.find(t => t !== '--anyway') ?? ''
+      return perform($, 'apply', anyway ? '--anyway' : '', topic)
+    }
+    case 'learn': {
+      const topic = (await getRuns($)).some(r => r.topic === first) ? first : ''
+      return perform($, 'learn', rest.slice(topic.length).trim(), topic)
+    }
+    case 'discard': case 'cancel': return perform($, sub, '', rest)
     case 'change': case 'say': case 'answer': {
       // The core prints these with the run's name in front, so that form has to work too.
       const topic = (await getRuns($)).some(r => r.topic === first) ? first : ''
