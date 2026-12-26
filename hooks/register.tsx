@@ -20,7 +20,7 @@ const HELP = `/swarm                      open the pane
 /swarm retro                what the team has learned; /swarm learn keeps a suggested lesson
 /swarm cancel               stop working agents
 /swarm status               every solve in this repository
-/swarm team [spec|preset|save|use|list|delete|auto|window on|off]  manage teams, presets, and watch window
+/swarm team [spec|preset|save|use|list|delete|auto]  manage teams, presets & watch window
 /swarm capabilities         the models each agent offers
 /swarm stats                how each agent has done so far
 /swarm doctor               check the setup
