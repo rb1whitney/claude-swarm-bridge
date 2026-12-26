@@ -3,19 +3,20 @@ import { TOPIC_RE, comm, ctx, current, refresh, show, swarm } from './core'
 import type { $ } from './core'
 import { getRuns, getStart, setView } from './state'
 
-const SOLVE_USAGE = 'What would you like to solve? Example: /swarm solve the login page logs people out (single agent is the default unless a swarm is needed).'
+const SOLVE_USAGE = 'What would you like to solve? Example: /swarm solve the login page logs people out'
 const team = () => (ctx.team ? ['--team', ctx.team] : [])
 // How each of the core's actions is run. Text goes over stdin, so nothing in it can turn into an option.
 const ARGS: Record<string, (topic: string, extra?: string) => string[]> = {
   demo: () => ['demo', '--background', '--host', 'claude'],
   approve: (t, extra) => ['approve', '--background', '--host', 'claude', ...(extra === '--parallel' ? ['--parallel'] : []), t],
+  'approve-parallel': t => ['approve', '--background', '--host', 'claude', '--parallel', t],
   change: t => ['change', t, '--background', '--host', 'claude', '-'],
   say: t => ['say', t, '-'],
-  apply: t => ['apply', t],
+  apply: (t, extra) => ['apply', ...(extra === '--anyway' ? ['--anyway'] : []), t],
   discard: t => ['discard', t],
   cancel: t => ['cancel', t],
   answer: t => ['answer', t, '--background', '--host', 'claude', '-'],
-  learn: t => ['learn', t],
+  learn: (t, extra) => ['learn', t, ...(extra ? [extra] : [])],
 }
 const SAID: Record<string, string> = {
   demo: 'A real run on a throwaway project with one bug. Your own files are not involved.',
@@ -67,7 +68,7 @@ export async function solve($: $, text: string): Promise<string> {
   const options: string[] = []
   let problem = text.trim()
   for (;;) {
-    const m = /^--(omnigent|no-check|(check|team)\s+(?:"([^"]*)"|(\S+)))(?:\s+|$)/.exec(problem)
+    const m = /^--(omnigent|no-check|(check|team|topic)\s+(?:"([^"]*)"|(\S+)))(?:\s+|$)/.exec(problem)
     if (!m) break
     options.push(...(m[2] ? [`--${m[2]}`, m[3] ?? m[4] ?? ''] : [`--${m[1]}`]))
     problem = problem.slice(m[0].length)
