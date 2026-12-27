@@ -88,7 +88,9 @@ bug fix to several runs at once.
 
 With more than one unfinished solve, name the one you mean: `/swarm approve <name>`. Nothing is picked for you.
 
-`solve` takes options before the problem: `--team claude:haiku,pi,agy`, `--check "npm test"`, `--no-check`, `--omnigent`.
+`solve` takes options before the problem: `--team claude:haiku,pi,agy`, `--check "npm test"`, `--no-check`, `--sign-proof`, `--omnigent`.
+
+Every solve records an in-flight SHA-256 hash-chained proof ledger (`<topic>.proof.jsonl`, unsigned by default; `--sign-proof` attaches topic-bound HMAC signatures when `AGENT_COMM_KEY_FILE` is configured). Inspect or verify it with `python3 -B core/swarm.py proof <topic> [--verify-only|--json|--require-sig|--expect-root <sha256>]`.
 
 Only you can run the commands that start agents or change files. When Claude itself tries `/swarm solve`, `approve` or
 `apply`, it is told to ask you. Claude may still read status, plans and discussions, save a team you described, and
