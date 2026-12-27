@@ -16,7 +16,7 @@ const HELP = `/swarm <problem>            agents discuss it and bring you a plan
 /swarm change <what>        change the plan or the result
 /swarm say <remark>         tell working agents something
 /swarm answer <text>        say who should work on it, or answer what the agents asked
-/swarm diff | apply         see the result, keep it
+/swarm diff | proof | apply  see the result, verify proof ledger, keep it
 /swarm discard              drop it (type it twice)
 /swarm cancel               stop working agents
 /swarm status               every solve in this repository
@@ -28,7 +28,7 @@ With more than one unfinished solve, name it first: /swarm approve <name>
 
 // Subcommands that live under /swarm-team.
 const MOVED = ['team', 'retro', 'learn', 'capabilities', 'doctor', 'stats']
-const COMMANDS = ['', 'help', 'solve', 'demo', 'approve', 'apply', 'discard', 'cancel', 'diff', 'change', 'say', 'answer',
+const COMMANDS = ['', 'help', 'solve', 'demo', 'approve', 'apply', 'discard', 'cancel', 'diff', 'proof', 'change', 'say', 'answer',
   'status', 'worker', 'stop']
 // These say their own errors, so they run even when the status cannot be read.
 const NEEDS_NO_RUNS = ['', 'help', 'status', 'solve', 'demo', 'worker', 'stop']
@@ -120,6 +120,10 @@ async function run($: $, sub: string, rest: string): Promise<string> {
       return perform($, 'apply', anyway ? '--anyway' : '', topic)
     }
     case 'discard': case 'cancel': case 'diff': return perform($, sub, '', rest)
+    case 'proof': {
+      const tokens = rest.split(/\s+/).filter(Boolean)
+      return printed($, ['proof', ...tokens])
+    }
     case 'change': case 'say': case 'answer': {
       // The core prints these with the run's name in front, so that form has to work too.
       const runs = await getRuns($)
@@ -245,7 +249,7 @@ export const register: Register = (on, options) => {
     const [word = ''] = typed.split(/\s+/)
     const isUser = e.origin.kind === 'composer' || e.origin.kind === 'bridge'
     // Reading is open to anyone; everything else spends money or changes files, so only the user may ask for it.
-    if (!isUser && !['', 'status', 'diff', 'help'].includes(word)) {
+    if (!isUser && !['', 'status', 'diff', 'proof', 'help'].includes(word)) {
       return { text: `/swarm ${word} must be typed by the user.`, isTextDisplayOnly: true }
     }
     const say = (text: string) => ({ text, isTextDisplayOnly: true as const })
