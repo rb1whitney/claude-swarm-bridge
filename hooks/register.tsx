@@ -22,12 +22,12 @@ const HELP = `/swarm <problem>            agents discuss it and bring you a plan
 /swarm status               every solve in this repository
 /swarm worker <name> <job>  a Claude worker that reports back; /swarm stop <name>
 With more than one unfinished solve, name it first: /swarm approve <name>
-/swarm-board                the board; <#|topic> for one, diff, say <message>
+/swarm-board                the board; <#|topic> for one, diff, report, say <message>
 /swarm-team                 your team, presets and models; describe a team and Claude saves it
-/swarm-team use|set|save|delete|auto|list|retro|learn|capabilities|doctor|stats`
+/swarm-team use|set|save|delete|auto|list|retro|learn|dismiss|capabilities|doctor|stats`
 
 // Subcommands that live under /swarm-team.
-const MOVED = ['team', 'retro', 'learn', 'capabilities', 'doctor', 'stats']
+const MOVED = ['team', 'retro', 'learn', 'dismiss', 'capabilities', 'doctor', 'stats']
 const COMMANDS = ['', 'help', 'solve', 'demo', 'approve', 'apply', 'discard', 'cancel', 'diff', 'proof', 'change', 'say', 'answer',
   'status', 'worker', 'stop']
 // These say their own errors, so they run even when the status cannot be read.
@@ -50,6 +50,10 @@ type Request = { sub: string; rest: string; reply?: string }
 function understand(text: string): Request {
   const [, sub = '', rest = ''] = /^(\S*)\s*([\s\S]*)$/.exec(text.trim()) ?? []
   if (COMMANDS.includes(sub) || MOVED.includes(sub)) return { sub, rest }
+  // One word after it is a run's name; more words are a problem that happens to start with "report".
+  if (sub.toLowerCase() === 'report' && !/\s/.test(rest.trim())) {
+    return { sub, rest, reply: `Reports are on the board: /swarm-board ${`${rest.trim()} report`.trim()}` }
+  }
   // Starting agents costs money, so a slip in a command or a stray word asks first.
   const meant = COMMANDS.find(c => isTypo(sub.toLowerCase(), c))
   const asProblem = `To have agents solve it as a problem: /swarm solve ${text.trim()}`
@@ -141,20 +145,24 @@ async function run($: $, sub: string, rest: string): Promise<string> {
 /** The forms of /swarm-board that only read. Matched whole, so no extra word or option can slip a post past. */
 function isBoardRead(args: string): boolean {
   const topic = '(?!(?:say|reply)(?:\\s|$))[a-z0-9][a-z0-9_-]{0,63}|#?\\d+'
-  return new RegExp(`^(?:|diff|(?:${topic})(?:\\s+diff)?|diff\\s+(?:${topic}))$`).test(args)
+  return new RegExp(`^(?:|diff|report|(?:${topic})(?:\\s+(?:diff|report))?|(?:diff|report)\\s+(?:${topic}))$`).test(args)
 }
 
 async function board($: $, args: string): Promise<string> {
   // The message stays one argument, so its spacing and line breaks reach the core as typed.
   const post = /^(?:(\S+)\s+)??(say|reply)\s+([\s\S]+)$/.exec(args)
   let words = post ? [post[1], post[2], post[3]].filter((w): w is string => Boolean(w)) : args.split(/\s+/).filter(Boolean)
-  // The core wants the topic before diff or say, and takes a number without its '#'.
-  if (!post && words[0] === 'diff' && words[1]) words = [words[1], 'diff']
-  if (words.length && ['diff', 'say', 'reply'].includes(words[0]!)) {
-    const names = words[0] === 'diff'
-      ? (await getRuns($)).filter(r => r.actions.some(a => a.id === 'diff')).map(r => r.topic)
-      : await topicNames($)
-    if (names.length === 0) return words[0] === 'diff' ? 'Nothing here has a diff.' : 'There is no topic to post on yet.'
+  // The core wants the topic before what to do with it, and takes a number without its '#'.
+  if (!post && ['diff', 'report'].includes(words[0] ?? '') && words[1]) words = [words[1], words[0]!]
+  if (words.length && ['diff', 'report', 'say', 'reply'].includes(words[0]!)) {
+    const runs = await getRuns($)
+    const names = words[0] === 'diff' ? runs.filter(r => r.actions.some(a => a.id === 'diff')).map(r => r.topic)
+      : words[0] === 'report' ? runs.map(r => r.topic)
+        : await topicNames($)
+    if (names.length === 0) {
+      return words[0] === 'diff' ? 'Nothing here has a diff.' : words[0] === 'report' ? 'Nothing here to report on yet.'
+        : 'There is no topic to post on yet.'
+    }
     if (names.length > 1) return `Which one? /swarm-board <topic> ${words[0]}. Topics: ${names.join(', ')}`
     words = [names[0]!, ...words]
   }
@@ -203,6 +211,7 @@ async function teamCommand($: $, verb: string, args: string[]): Promise<string> 
       const topic = (await getRuns($)).some(r => r.topic === args[0]) ? args[0]! : ''
       return perform($, 'learn', rest.slice(topic.length).trim(), topic)
     }
+    case 'dismiss': return perform($, 'dismiss', '', rest)
     // The core has no `set`: it takes the team itself.
     case 'set':
       return args.length ? printed($, ['team', '--host', 'claude', ...args]) : 'Usage: /swarm-team set <agent[:model],...>'
@@ -224,7 +233,7 @@ export const register: Register = (on, options) => {
       description: 'Have Claude, Antigravity and pi solve a problem together',
     })
     await $.command.register({
-      name: 'swarm-board', immediate: true, argumentHint: '[#|topic] [diff | say <msg> | all]',
+      name: 'swarm-board', immediate: true, argumentHint: '[#|topic] [diff | report | say <msg> | all]',
       description: 'Read what the swarm agents wrote',
     })
     await $.command.register({
@@ -291,8 +300,8 @@ export const register: Register = (on, options) => {
       return { text: `/swarm-team ${verb} must be typed by the user.`, isTextDisplayOnly: true }
     }
     const broken = await activate($)
-    // learn acts on a run, so it needs the status; the rest say their own errors.
-    if (broken && verb === 'learn') return { text: `${broken}\nCheck the setup: /swarm-team doctor`, isTextDisplayOnly: true }
+    // These act on a run, so they need the status; the rest say their own errors.
+    if (broken && ['learn', 'dismiss'].includes(verb)) return { text: `${broken}\nCheck the setup: /swarm-team doctor`, isTextDisplayOnly: true }
     // The one answer meant for Claude to act on (omit isTextDisplayOnly so Claude receives it).
     if (verb === '' || verb === 'compose') return { text: await compose($) }
     return { text: await teamCommand($, verb, args), isTextDisplayOnly: true }

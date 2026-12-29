@@ -360,3 +360,57 @@ test('approve forwards --parallel', async ($, on) => {
   await cmd('approve --parallel fix-login-1')
   expect(ran('approve')[0]?.slice(1)).toEqual(['approve', '--background', '--host', 'claude', '--parallel', 'fix-login-1'])
 })
+
+const LESSON = { ...DONE, phase: 'applied', label: 'applied', actions: ['learn', 'dismiss'].map(id =>
+  ({ id, label: id, key: id[0]!, primary: false, user_only: true, enabled: true, reason: null, note: 'why', input: null })) }
+
+test('a report is drawn from the board, for one run at a time, and the model may read it', async ($, on) => {
+  const { board, drawn } = await start($, on, [DONE])
+  for (const args of ['fix-login-1 report', '#1 report', 'report fix-login-1', 'report']) {
+    expect((await board(args, 'model')).text).toBe('drawn')
+  }
+  expect(drawn()).toEqual([['board', 'fix-login-1', 'report'], ['board', '1', 'report'], ['board', 'fix-login-1', 'report'],
+    ['board', 'fix-login-1', 'report']])
+})
+
+test('a run that stopped before it had a plan has a report too', async ($, on) => {
+  const { board, drawn } = await start($, on, [STOPPED])
+  await board('report')
+  expect(drawn()).toEqual([['board', 'fix-login-1', 'report']])
+})
+
+test('a report without a name is not guessed between several', async ($, on) => {
+  const { board, drawn } = await start($, on, [DONE, { ...DONE, topic: 'other-2' }])
+  expect((await board('report')).text).toMatch(/Which one/)
+  expect(drawn()).toEqual([])
+})
+
+test('/swarm report points at the board and starts nobody, while a problem still works', async ($, on) => {
+  const { cmd, ran } = await start($, on, [DONE])
+  for (const word of ['report', 'Report']) expect(await cmd(`${word} fix-login-1`)).toMatch(/\/swarm-board fix-login-1 report/)
+  expect(ran('solve').length).toBe(0)
+  await cmd('report the login bug to the user')
+  expect(ran('solve').length).toBe(1)
+})
+
+test('a lesson is kept, edited or dismissed by the user only', async ($, on) => {
+  const { team, ran } = await start($, on, [LESSON])
+  for (const args of ['learn fix-login-1', 'dismiss fix-login-1']) {
+    expect((await team(args, 'model')).text).toMatch(/must be typed by the user/)
+  }
+  expect(ran('learn').length + ran('dismiss').length).toBe(0)
+  await team('learn fix-login-1')
+  await team('learn fix-login-1 builder: Ask first')
+  await team('dismiss fix-login-1')
+  expect(ran('learn').map(c => c.slice(1))).toEqual([['learn', 'fix-login-1'], ['learn', 'fix-login-1', 'builder: Ask first']])
+  expect(ran('dismiss').map(c => c.slice(1))).toEqual([['dismiss', 'fix-login-1']])
+})
+
+test('the user hears of a suggested lesson when the work is finished', async ($, on) => {
+  const { seen, clock, cmd } = await start($, on, [RUN])
+  await cmd('status')
+  await cmd('say hurry')
+  seen.runs = [{ ...LESSON, phase: 'done', label: 'result ready' }]
+  await clock.advance(3000)
+  expect(seen.toasts[0]).toMatch(/result ready[\s\S]*lesson[\s\S]*\/swarm-board fix-login-1/)
+})
