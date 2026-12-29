@@ -18,6 +18,7 @@ const ARGS: Record<string, (topic: string, extra?: string) => string[]> = {
   cancel: t => ['cancel', t],
   answer: t => ['answer', t, '--background', '--host', 'claude', '-'],
   learn: (t, extra) => ['learn', t, ...(extra ? [extra] : [])],
+  dismiss: t => ['dismiss', t],
 }
 const SAID: Record<string, string> = {
   demo: 'A real run on a throwaway project with one bug. Your own files are not involved.',

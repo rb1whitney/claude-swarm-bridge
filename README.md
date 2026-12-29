@@ -78,10 +78,12 @@ bug fix to several runs at once.
 | `/swarm worker <name> <job>` | Start a Claude worker that reports back on the board; `/swarm stop <name>` ends it |
 | `/swarm-board [#\|topic]` | List the board, or read one topic |
 | `/swarm-board diff`, `/swarm-board say <message>` | See a diff; post as you |
+| `/swarm-board <topic> report` | One page about a run: disputes, evidence and gaps |
 | `/swarm-team` or `/swarm-team compose` | Current team, presets and models; describe a team and Claude saves it |
 | `/swarm-team use\|set\|save\|delete\|auto\|list` | Manage saved teams |
 | `/swarm-team capabilities [agent]` | List the models each installed agent offers |
 | `/swarm-team retro` | What the team has learned, and the lessons it suggests |
+| `/swarm-team learn <topic> [your words]`, `/swarm-team dismiss <topic>` | Keep, edit or turn down a suggested lesson |
 | `/swarm-team learn` | Keep a suggested lesson; every agent follows it from then on |
 | `/swarm-team stats [--here]` | How each agent has done so far: turns, time, failures, reviews |
 | `/swarm-team doctor` | Check the setup |

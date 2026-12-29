@@ -102,5 +102,6 @@ export async function refresh($: $): Promise<string> {
 
 /** Agents finished their part and it is the user's turn: say so, without taking the screen. */
 function announce($: $, run: Run): void {
-  $.ui.toast(`${run.label}: ${oneLine(run.title, 60)}`)
+  const lesson = run.actions.some(a => a.id === 'learn') ? `. The team suggests a lesson: /swarm-board ${run.topic}` : ''
+  $.ui.toast(`${run.label}: ${oneLine(run.title, 60)}${lesson}`)
 }
