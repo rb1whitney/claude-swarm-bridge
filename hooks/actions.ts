@@ -18,6 +18,7 @@ const ARGS: Record<string, (topic: string, extra?: string) => string[]> = {
   cancel: t => ['cancel', t],
   answer: t => ['answer', t, '--background', '--host', 'claude', '-'],
   learn: (t, extra) => ['learn', t, ...(extra ? [extra] : [])],
+  dismiss: t => ['dismiss', t],
 }
 const SAID: Record<string, string> = {
   demo: 'A real run on a throwaway project with one bug. Your own files are not involved.',
@@ -82,6 +83,7 @@ export async function perform($: $, id: string, text = '', topic = ''): Promise<
   return SAID[id] ?? (r.out.trim() || 'Done.')
 }
 
+/** Starts a solve. In a folder agents cannot work in, the request is kept until the user names a project with `--in`. */
 export async function solve($: $, text: string): Promise<string> {
   const options: string[] = []
   let problem = text.trim()
@@ -130,6 +132,7 @@ export async function workIn($: $, folder: string): Promise<string> {
   return refresh($)
 }
 
+/** What a core command says, or its one-line reason when it fails. */
 export async function printed($: $, args: string[]): Promise<string> {
   const r = await swarm($, args)
   return (r.out.trim() || r.err).trim()

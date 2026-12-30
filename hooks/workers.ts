@@ -9,6 +9,7 @@ const RESERVED = [LEAD, 'all', 'human', 'swarm']
 let isWakePending = false
 let isPrimed = false
 
+/** What a worker is told. Board text is quoted data to it, and only the lead gives instructions. */
 function prompt($: $, name: string, brief: string): string {
   const cmd = commCommand($)
   return [
@@ -25,6 +26,7 @@ function prompt($: $, name: string, brief: string): string {
   ].join('\n')
 }
 
+/** Starts a worker, up to the limit the user set. The brief goes on the board first, so there is a record of it. */
 export async function addWorker($: $, name: string, brief: string): Promise<string> {
   if (!name || !brief) return 'Give the worker a name and a job: /swarm worker tester write tests for the parser'
   if (!NAME_RE.test(name) || RESERVED.includes(name)) return `"${name}" cannot be a worker name; use a short lowercase word.`
@@ -44,6 +46,7 @@ export async function addWorker($: $, name: string, brief: string): Promise<stri
   return `${name} is working. Its reports wake this session.`
 }
 
+/** Asks a worker to stop after its current step. It is told, not killed, so no file is left half written. */
 export async function stopWorker($: $, name: string): Promise<string> {
   const team = await getWorkers($)
   const w = team.find(x => x.name === name && !x.isStopped)
@@ -96,6 +99,7 @@ export async function deliver($: $): Promise<void> {
   })
 }
 
+/** The lead has finished a turn, so it may be woken again. Until then new posts do not stack up more wake-ups. */
 export function turnEnded(): void {
   isWakePending = false
 }

@@ -9,7 +9,8 @@ export type $ = EngineInterface
 export const CREW = 'crew' // the board topic that Claude workers report on
 export const NAME_RE = /^[a-z][a-z0-9_-]{0,31}$/
 export const TOPIC_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/
-const CONTROL_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g
+// Control characters, and those that hide or reorder text: the same set as in core/comm.py.
+const CONTROL_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}]/gu
 
 // Module variables start over on reload; what must survive one lives in state.ts.
 export const ctx = { cwd: '', root: '', team: '', maxWorkers: 3 }
@@ -27,6 +28,7 @@ export function oneLine(text: string, limit: number): string {
 
 type Ran = { ok: boolean; out: string; err: string }
 
+/** Runs python3 without a shell, so no argument can become a command. Never throws; `err` is one line for the user. */
 async function python($: $, args: string[], stdin?: string): Promise<Ran> {
   try {
     const r = await $.process.run(['python3', '-B', ...args],
@@ -71,11 +73,13 @@ export async function render($: $, args: string[]): Promise<string> {
   return clean(r.ok ? r.out : r.out.trim() || r.err, 90_000).trim()
 }
 
+/** Runs the board's own command line on this repository's board. */
 export async function comm($: $, args: string[], stdin?: string): Promise<Ran> {
   if (!ctx.root) await refresh($)
   return python($, [`${$.plugin.root}/core/comm.py`, '--root', ctx.root, ...args], stdin)
 }
 
+/** One word for a shell. Only for the command shown to workers; the plugin itself never goes through a shell. */
 export function quote(s: string): string {
   return /^[A-Za-z0-9_./~:@%+=-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`
 }
@@ -102,5 +106,6 @@ export async function refresh($: $): Promise<string> {
 
 /** Agents finished their part and it is the user's turn: say so, without taking the screen. */
 function announce($: $, run: Run): void {
-  $.ui.toast(`${run.label}: ${oneLine(run.title, 60)}`)
+  const lesson = run.actions.some(a => a.id === 'learn') ? `. The team suggests a lesson: /swarm-board ${run.topic}` : ''
+  $.ui.toast(`${run.label}: ${oneLine(run.title, 60)}${lesson}`)
 }

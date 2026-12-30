@@ -74,7 +74,7 @@ class CliAddDirTest(unittest.TestCase):
 class MultiRepoTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(prefix="swarm-multi-")
-        self.base = Path(self._tmp.name)
+        self.base = Path(self._tmp.name).resolve()  # macOS: /var is a link to /private/var
         self.repo_a = _init_repo(self.base / "repo-a", "app.txt", "orig-app\n")
         self.repo_b = _init_repo(self.base / "repo-b", "lib.txt", "orig-lib\n")
         self.home = self.base / "home"
@@ -159,6 +159,24 @@ class MultiRepoTest(unittest.TestCase):
         self.assertIn("repo-b", out.getvalue())
         self.assertFalse((self.base / "repo-a-build-ok").exists())
         self.assertFalse((self.base / "repo-b-build-ok").exists())
+
+    def test_a_late_failure_takes_back_what_was_applied(self):
+        run, _ = self._start_multi("late")
+        run.build()
+        real = swarm.subprocess.run
+
+        def fail_second(cmd, **kw):
+            applying = cmd[:2] == ["git", "apply"] and not {"--check", "-R"} & set(cmd)
+            if applying and kw["cwd"].endswith("repo-b"):
+                return swarm.subprocess.CompletedProcess(cmd, 1, "", "disk full")
+            return real(cmd, **kw)
+
+        args = swarm.parser().parse_args(["apply", "--cwd", str(self.repo_a), "late"])
+        with mock.patch.object(swarm.subprocess, "run", side_effect=fail_second):
+            with self.assertRaisesRegex(comm.CommError, "disk full.*Nothing is left applied"):
+                swarm.cmd_apply(args)
+        self.assertEqual((self.repo_a / "app.txt").read_text(encoding="utf-8"), "orig-app\n")
+        swarm.cleanup(run)
 
     def test_wait_on_failed_run_does_not_crash(self):
         run, _ = self._start_multi("wait-fail")

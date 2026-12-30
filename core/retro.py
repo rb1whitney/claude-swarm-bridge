@@ -39,7 +39,8 @@ def parse(text):
 def suggestion(lesson):
     """The whole lesson and how far it reaches, because that is what the user says yes to."""
     where = "this project" if lesson["who"] == "project" else "every project"
-    return f"Blameless retro suggests, for {WHO[lesson['who']]}, in {where}: {lesson['text']}"
+    why = f"{lesson['why']} " if lesson.get("why") else ""
+    return f"{why}Blameless retro suggests, for {WHO[lesson['who']]}, in {where}: {lesson['text']}"
 
 
 def read(where):
@@ -55,6 +56,8 @@ def kept(repo):
 
 
 def keep(who, text, repo):
+    """Add a lesson to its file and return the file. The same lesson is not added twice, and a full file is
+    refused: every agent reads all of it on every turn."""
     where = path(who, repo)
     have = read(where)
     if (who, text) in have:
