@@ -83,8 +83,7 @@ bug fix to several runs at once.
 | `/swarm-team use\|set\|save\|delete\|auto\|list` | Manage saved teams |
 | `/swarm-team capabilities [agent]` | List the models each installed agent offers |
 | `/swarm-team retro` | What the team has learned, and the lessons it suggests |
-| `/swarm-team learn <topic> [your words]`, `/swarm-team dismiss <topic>` | Keep, edit or turn down a suggested lesson |
-| `/swarm-team learn` | Keep a suggested lesson; every agent follows it from then on |
+| `/swarm-team learn <topic> [your words]`, `/swarm-team dismiss <topic>` | Keep, edit or turn down a suggested lesson; every agent follows a kept one from then on |
 | `/swarm-team stats [--here]` | How each agent has done so far: turns, time, failures, reviews |
 | `/swarm-team doctor` | Check the setup |
 
