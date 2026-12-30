@@ -59,43 +59,23 @@ bug fix to several runs at once.
 
 ## Commands
 
+These are enough for most work:
+
 | Command | What it does |
 | --- | --- |
-| `/swarm` or `/swarm help` | List the commands |
-| `/swarm <problem>` or `/swarm solve <problem>` | Agents discuss it and bring you a plan |
-| `/swarm --in <folder> [problem]` | Work in another project from here on; also starts a request that was kept |
-| `/swarm --repo <folder> --repo <folder> <problem>` | One solve across several repositories; name each one |
-| `/swarm demo` | Watch a whole run on a throwaway project |
+| `/swarm <problem>` | Agents discuss it and bring you a plan |
 | `/swarm approve` | Build the plan |
 | `/swarm change <what>` | Change the plan or the result |
-| `/swarm say <remark>` | Tell working agents something; they read it on their next turn |
 | `/swarm diff` | Look at the result |
 | `/swarm apply` | Put the result in your files, uncommitted |
-| `/swarm discard` | Drop the run, its worktree and its branch; type it twice |
-| `/swarm cancel` | Stop working agents |
+| `/swarm discard` | Drop the run; type it twice |
 | `/swarm status` | Every solve in this repository |
-| `/swarm answer <text>` | Say who should work on it, or answer what the agents asked |
-| `/swarm worker <name> <job>` | Start a Claude worker that reports back on the board; `/swarm stop <name>` ends it |
-| `/swarm-board [#\|topic]` | List the board, or read one topic |
-| `/swarm-board diff`, `/swarm-board say <message>` | See a diff; post as you |
-| `/swarm-board <topic> report` | One page about a run: disputes, evidence and gaps |
-| `/swarm-team` or `/swarm-team compose` | Current team, presets and models; describe a team and Claude saves it |
-| `/swarm-team use\|set\|save\|delete\|auto\|list` | Manage saved teams |
-| `/swarm-team capabilities [agent]` | List the models each installed agent offers |
-| `/swarm-team retro` | What the team has learned, and the lessons it suggests |
-| `/swarm-team learn <topic> [your words]`, `/swarm-team dismiss <topic>` | Keep, edit or turn down a suggested lesson; every agent follows a kept one from then on |
-| `/swarm-team stats [--here]` | How each agent has done so far: turns, time, failures, reviews |
-| `/swarm-team doctor` | Check the setup |
+| `/swarm-board` | Read what the agents said to each other |
+| `/swarm-team` | See and choose who works |
 
-With more than one unfinished solve, name the one you mean: `/swarm approve <name>`. Nothing is picked for you.
+[docs/commands.md](docs/commands.md) has all of them, with the options.
 
-`solve` takes options before the problem: `--team claude:haiku,pi,agy`, `--check "npm test"`, `--no-check`, `--sign-proof`, `--omnigent`.
-
-Every solve records an in-flight SHA-256 hash-chained proof ledger (`<topic>.proof.jsonl`, unsigned by default; `--sign-proof` attaches topic-bound HMAC signatures when `AGENT_COMM_KEY_FILE` is configured). Inspect or verify it with `python3 -B core/swarm.py proof <topic> [--verify-only|--json|--require-sig|--expect-root <sha256>]`.
-
-Only you can run the commands that start agents or change files. When Claude itself tries `/swarm solve`, `approve` or
-`apply`, it is told to ask you. Claude may still read status, plans and discussions, save a team you described, and
-suggest `/swarm` when it fits.
+Only you can start agents, approve a plan or change files. The model cannot do it for you.
 
 ## How it works
 
@@ -166,21 +146,8 @@ claude --plugin-dir .
 
 ## Proof ledger
 
-Every solve records an in-flight, append-only SHA-256 hash-chained proof ledger (`<topic>.proof.jsonl`, mode `0600`,
-`O_NOFOLLOW`, `flock`-locked) outside the agent-writable worktree. It binds `start`, `plan`, `approve`, baseline and
-attempt checks (`pre_check_diff_sha256` captured before checks run, in-memory `log_sha256`), `review` requirements,
-`done`, and `apply` so gaps stay visible instead of being hidden behind post-hoc prose.
-
-- **Default (unsigned):** zero key setup; detects edits, deletions, and reordering.
-- **Opt-in signing (`--sign-proof`):** attaches topic-bound HMAC-SHA256 signatures using `AGENT_COMM_KEY_FILE`.
-- **Inspect or verify:** `/swarm proof <topic> [--verify-only|--json|--require-sig|--expect-root <sha256>]` (or
-  `python3 -B core/swarm.py proof <topic>`).
-- **Solo (non-swarm) runs:** `python3 -B core/proof.py append|verify|explain <ledger.proof.jsonl>` (1-liner CLI, same
-  hash chain and `--sign-root`/`--require-sig`/`--expect-root` flags).
-
-Paste the rendered proof table and `Root: <sha256>` hash into pull requests, and pin `--expect-root <sha256>` to detect
-tail truncation later. Local HMAC signing proves writer possession of `board.key` only; CI re-execution from the PR head
-SHA remains the authoritative merge gate.
+Every run records what was observed, such as each test run and its exit code, in a file that shows later edits.
+[docs/proof-ledger.md](docs/proof-ledger.md) says how to read it and what it does not prove.
 
 ## Credit
 

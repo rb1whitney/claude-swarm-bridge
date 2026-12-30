@@ -80,6 +80,7 @@ function startTimer($: $): void {
   })
 }
 
+/** Looks at the board often while something runs, and rarely when nothing does. */
 async function poll($: $): Promise<void> {
   // A slow disk must not stack polls on top of each other.
   if (isPolling) return
@@ -102,6 +103,7 @@ async function activate($: $): Promise<string> {
   return broken
 }
 
+/** One /swarm command. The caller has already checked who typed it. */
 async function run($: $, sub: string, rest: string): Promise<string> {
   const [first = '', ...more] = rest.split(/\s+/)
   // A discard waits only for its own repeat: anything else in between takes it back.
@@ -148,6 +150,7 @@ function isBoardRead(args: string): boolean {
   return new RegExp(`^(?:|diff|report|(?:${topic})(?:\\s+(?:diff|report))?|(?:diff|report)\\s+(?:${topic}))$`).test(args)
 }
 
+/** One /swarm-board command. With several topics and none named it asks, so a post never lands on the wrong one. */
 async function board($: $, args: string): Promise<string> {
   // The message stays one argument, so its spacing and line breaks reach the core as typed.
   const post = /^(?:(\S+)\s+)??(say|reply)\s+([\s\S]+)$/.exec(args)
@@ -200,6 +203,7 @@ async function compose($: $): Promise<string> {
   ].join('\n\n')
 }
 
+/** One /swarm-team command. The caller has already checked who typed it. */
 async function teamCommand($: $, verb: string, args: string[]): Promise<string> {
   const rest = args.join(' ')
   switch (verb) {
@@ -220,6 +224,10 @@ async function teamCommand($: $, verb: string, args: string[]): Promise<string> 
   }
 }
 
+/**
+ * Where Claude Code meets the plugin. Each command handler first asks who typed it: whatever spends money, changes files
+ * or speaks as the user is refused when it comes from the model.
+ */
 export const register: Register = (on, options) => {
   const set = (options ?? {}) as { team?: string; maxWorkers?: number }
   ctx.team = set.team?.trim() ?? ''

@@ -27,6 +27,7 @@ export function oneLine(text: string, limit: number): string {
 
 type Ran = { ok: boolean; out: string; err: string }
 
+/** Runs python3 without a shell, so no argument can become a command. Never throws; `err` is one line for the user. */
 async function python($: $, args: string[], stdin?: string): Promise<Ran> {
   try {
     const r = await $.process.run(['python3', '-B', ...args],
@@ -71,11 +72,13 @@ export async function render($: $, args: string[]): Promise<string> {
   return clean(r.ok ? r.out : r.out.trim() || r.err, 90_000).trim()
 }
 
+/** Runs the board's own command line on this repository's board. */
 export async function comm($: $, args: string[], stdin?: string): Promise<Ran> {
   if (!ctx.root) await refresh($)
   return python($, [`${$.plugin.root}/core/comm.py`, '--root', ctx.root, ...args], stdin)
 }
 
+/** One word for a shell. Only for the command shown to workers; the plugin itself never goes through a shell. */
 export function quote(s: string): string {
   return /^[A-Za-z0-9_./~:@%+=-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`
 }
