@@ -303,6 +303,12 @@ test('the board is drawn inline for list, detail, diff and say', async ($, on) =
   expect(seen.opened).toBe(0)
 })
 
+test('text is drawn without characters that hide or reorder it', async ($, on) => {
+  const { board } = await start($, on, [],
+    argv => (argv[0]?.endsWith('render.py') ? { stdout: 'a\u009bb\u202ec\u2066d\u200be\u{e0041}f\ng' } : undefined))
+  expect((await board('')).text).toBe('abcdef\ng')
+})
+
 test('a post or diff without a topic is not guessed between several', async ($, on) => {
   const { board, drawn } = await start($, on, [DONE, { ...DONE, topic: 'other-2' }],
     argv => (argv[1] === 'board' ? { stdout: JSON.stringify([{ topic: 'chat' }, { topic: 'other-2' }]) } : undefined))

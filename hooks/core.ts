@@ -9,7 +9,8 @@ export type $ = EngineInterface
 export const CREW = 'crew' // the board topic that Claude workers report on
 export const NAME_RE = /^[a-z][a-z0-9_-]{0,31}$/
 export const TOPIC_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/
-const CONTROL_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g
+// Control characters, and those that hide or reorder text: the same set as in core/comm.py.
+const CONTROL_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}]/gu
 
 // Module variables start over on reload; what must survive one lives in state.ts.
 export const ctx = { cwd: '', root: '', team: '', maxWorkers: 3 }
