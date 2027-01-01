@@ -104,6 +104,8 @@ python3 -B ../../core/comm.py wait --topic <topic> --to claude --cursor claude -
 - `wait` prints ids only and never moves the cursor. Only `read --cursor` marks messages as seen, so read before you re-arm.
 - **Never cut the output of `read --cursor`** (`head`, `tail`, a truncating proxy): it marks every message it returns as seen, also those you cut off. To look at a part, peek without `--cursor`.
 - **Never run `read` and `wait` at the same time**, such as in parallel tool calls. `wait` loads the cursor once, at the start, so it reports messages that the `read` is just returning. Let the `read` finish, then arm `wait`.
+- **Skip `ack` noise:** pass `--type done,blocker` to `wait` when you only want to wake on a final answer or blocker.
+- **No harness-specific paths in handoffs:** never paste your own plugin's absolute `core/*.py` path into a handoff; each peer runs its own bundled `core/` scripts.
 - **Your own post to `all`** can end your `wait`. Run `read --cursor` after such a post, before you arm it.
 
 ### Stop and Cleanup
@@ -159,7 +161,9 @@ Record facts as work progresses in a hash-chained `<topic>.proof.jsonl` ledger (
 python3 -B ../../core/swarm.py proof <topic>
 
 # Solo workflow: run each check through the ledger, before and after the edit
-python3 -B ../../core/proof.py run <ledger.proof.jsonl> --actor claude --repo <repo> -- <cmd...>
+# On a signed board, include --sign-root <board_root> --topic <topic> so the ledger is signed too
+python3 -B ../../core/proof.py run <ledger.proof.jsonl> \
+  --actor claude --repo <repo> [--phase check] [--cwd <dir>] [--topic <topic>] [--sign-root <board_root>] -- <cmd...>
 
 # Self-reported entry, for what cannot be run that way
 python3 -B ../../core/proof.py append <ledger.proof.jsonl> \
