@@ -70,6 +70,24 @@ class PackageTest(unittest.TestCase):
         # `lead show` prints a record with a bad signature and still exits 0, so the reader has to look.
         self.assertRegex(text, r"`lead show`[^\n]*exits `0`")
 
+    def test_skill_releases_the_lead_after_the_acks(self) -> None:
+        text = SKILL.read_text(encoding="utf-8")
+        cleanup = text[text.index("### Stop and Cleanup"):text.index("## 4.")]
+        # Members ignore a shutdown from anyone but the active lead.
+        order = ("--type shutdown", "comm.py wait", "lead release", "--state stopped --owned")
+        steps = [cleanup.index(s) for s in order]
+        self.assertEqual(steps, sorted(steps))
+
+    def test_skill_checks_signatures_with_a_key(self) -> None:
+        lines = SKILL.read_text(encoding="utf-8").splitlines()
+        commands = [c for c in lines if c.startswith("python3") and "proof.py" in c]
+        signed = [c for c in commands if "--require-sig" in c]
+        self.assertTrue(signed)
+        for command in signed:
+            self.assertIn("--sign-root", command)
+            self.assertIn("--topic", command)
+        self.assertFalse([c for c in commands if "--sign-proof" in c])
+
     def test_scripts_in_the_skill_exist_inside_the_repository(self) -> None:
         self.assertEqual(bad_scripts(SKILL.read_text(encoding="utf-8")), [])
         self.assertEqual(bad_scripts("run ../../core/gone.py"), ["../../core/gone.py"])

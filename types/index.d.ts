@@ -31,7 +31,16 @@ export type Run = {
   brief: string | null
 }
 export type Post = { id: string; ts: string; from: string; to: string[]; type: string; body: string }
-export type Worker = { name: string; agentId: string; brief: string; isStopped: boolean }
+export type Worker = {
+  name: string
+  agentId: string
+  brief: string
+  isStopped: boolean
+  /** When it was asked to stop, in `$.clock.now()` milliseconds; 0 while it is active. */
+  stoppedAt: number
+}
+/** A post this session has not been woken for yet. Never the body. */
+export type Wake = { id: string; type: string }
 export type View = {
   isActive: boolean
   pendingDiscard: string
@@ -50,6 +59,7 @@ declare module 'claude-code' {
       start: Shaped<Action[]>
       workers: Shaped<Worker[]>
       seen: Shaped<string[]>
+      wakes: Shaped<Wake[]>
     }
   }
 }

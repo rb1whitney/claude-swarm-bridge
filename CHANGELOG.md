@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 - Added the installed `agent-board` skill (`/swarm-bridge:agent-board`) exposing open-board cross-harness coordination (`lead`/`join`/`peer` via `core/comm.py`), rich board inspection/reports, and the hash-chained proof ledger (`core/proof.py`), plus `AGENTS.md` and `tests/test_package.py`.
 - The `agent-board` skill says when to believe a sender on a signed board. The package tests refuse symlinks, scripts outside
   the repository and approval-skipping flags in every file, and check the file index in `AGENTS.md`.
+- A worker's report that arrives while Claude is busy is no longer lost: it wakes the session after that turn. The last
+  report of a stopped worker still arrives, for up to 10 minutes.
+- The `agent-board` skill keeps the lead until members confirm a shutdown, tells self-reported ledger entries from observed
+  ones, shows how to sign and check a ledger, and has tips for live sessions.
 - The reviewer gets everything you posted after the request in numbered parts and rules on each. The result and the report
   name the parts it did not rule on.
 - With several repositories, the links to `node_modules` and `.venv` that a run makes are no longer part of its result.
