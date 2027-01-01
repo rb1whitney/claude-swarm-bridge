@@ -1,50 +1,88 @@
 # AGENTS.md — claude-swarm-bridge
 
-Guidance for coding agents working in `claude-swarm-bridge`.
+Claude Code plugin `swarm-bridge`: one problem goes to several agents, the user approves the plan and applies the diff.
 
-## 1. Shared Core vs Plugin Boundary
+**IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning** for the plugin API, the board protocol and
+`core/`. Find the file in an index below and read it before you answer or edit. Code and `--help` win over this guide.
 
-`core/` is **100% unified** across `claude-swarm-bridge`, `agy-swarm-bridge`, and `pi-swarm-bridge`, enforced byte-for-byte by `core/verify.py`, `core/manifest.json`, and `.github/workflows/core-sync.yml`.
+## Skills Index
 
-- When changing `core/`, run `python3 -B core/verify.py --write` here, then sync sibling repos with `python3 -B core/verify.py --from <path-to-this-repo>`.
-- Keep plugin-specific behavior out of `core/`. `core/` uses Python 3.11+ stdlib only.
-- Every `cmd_*` function and every function >= 15 lines in `core/` must have a docstring (`core/tests/test_documented.py`).
+```text
+[Skills Index]|root: .
+|skills/agent-board:{SKILL.md}
+|agent-board = /swarm-bridge:agent-board, user or model: open board (lead, join, peer), receive loop, sig_status, proof ledger
+|../../core/*.py paths in a SKILL.md start at the skill's folder and must stay inside this repo
+```
 
-## 2. Three-Plugin Architecture Matrix
+## Repo Index
 
-| Dimension | `claude-swarm-bridge` (this repo) | `agy-swarm-bridge` | `pi-swarm-bridge` |
+```text
+[Repo Index]|root: .|every file in a listed folder is named here; tests/test_package.py checks it
+|.claude-plugin:{plugin.json,marketplace.json}
+|hooks:{hooks.json,register.tsx,actions.ts,core.ts,state.ts,workers.ts}
+|types:{index.d.ts}
+|core:{PROTOCOL.md,README.md,agents.py,comm.py,env.py,flow.py,manifest.json,message.schema.json,proof.py,record.py,render.py,report.py,retro.py,swarm.py,verify.py}
+|tests:{swarm.test.tsx,test_package.py}
+|docs:{commands.md,how-it-works.md,proof-ledger.md,troubleshooting.md,usage.md}
+|.github/workflows:{ci.yml,core-sync.yml,macos.yml}
+```
+
+| Question | Read |
+| --- | --- |
+| Who may run a command, what it prints | `hooks/register.tsx` (`isBoardRead`, `isOpenTeam`, `command.run` handlers) |
+| How a command reaches Python, text cleaning | `hooks/core.ts` (`python`, `clean`), `hooks/actions.ts` (`ARGS`, `perform`) |
+| Workers and wake-ups; what survives a reload | `hooks/workers.ts`; `hooks/state.ts` |
+| Claude Code plugin API | `.claude-plugin/types/` (local, ignored by git), then the use in `hooks/` and `tests/swarm.test.tsx` |
+| Board format, signatures, trust | `core/PROTOCOL.md`, `core/comm.py` (`trusted`, `sig_status`, `wait`) |
+| Solve workflow, agent turns, worktrees | `core/README.md` (tour), then `core/flow.py`, `core/agents.py`, `core/swarm.py` |
+| Proof ledger and what it does not prove | `docs/proof-ledger.md`, `core/proof.py` |
+| User-facing behavior | `docs/commands.md`, `docs/usage.md`, `docs/how-it-works.md` |
+
+## Invariants
+
+- **User or model:** every `command.run` handler checks `e.origin.kind` first (`composer` and `bridge` are the user).
+  Allowlist what the model may do, never list what it may not. A new subcommand is user-only until a test in
+  `tests/swarm.test.tsx` says otherwise.
+- **Display only:** commands return `isTextDisplayOnly: true`. Only a bare `/swarm-team` and `/swarm-team compose` hand
+  text to the model.
+- **Inline only:** no panes, overlays or fullscreen views. Pass agent text through `clean` before showing it.
+- **Quiet until used:** no process and no timer before the first command (`activate`). The module does not read
+  `SWARM_TURN`: a nested `claude` turn stays idle because of this rule. Keep it, or add the guard.
+- **No shell:** `python3` runs with an argument list. Problem, change, say, answer and brief text goes over stdin.
+  `/swarm-board say` and `/swarm-team learn` text travels as one argument.
+- **Workers:** capped by `maxWorkers`, briefed on topic `crew` first, told to stop and never killed. Wake-ups carry message
+  ids, never bodies.
+- **State:** what must survive a reload lives in `hooks/state.ts`. Change the `shape` tag when a value changes shape.
+- **Approvals:** no flag that skips an approval or a hook in code, skills, docs or CI, and no symlinks.
+  `tests/test_package.py` scans every file git tracks or would track.
+- **This file is `AGENTS.md`:** `claude plugin validate --strict .` fails on a root `CLAUDE.md`.
+
+## Shared Core
+
+`core/` is the same, byte for byte, in all three plugins (`core/manifest.json`, `.github/workflows/core-sync.yml`).
+Python 3.11+ standard library only, nothing plugin-specific, and a docstring on every `cmd_*` and every function of 15
+lines or more. After a change run `python3 -B core/verify.py --write` here, then
+`python3 -B core/verify.py --from <this repo>` in each of the others.
+
+| | `claude-swarm-bridge` | `agy-swarm-bridge` | `pi-swarm-bridge` |
 | --- | --- | --- | --- |
-| Runtime | TypeScript/TSX hooks module (`hooks/register.tsx`, `actions.ts`, `core.ts`, `state.ts`, `workers.ts`) | Python hooks + Markdown skills (no Node/TS) | TypeScript pi extension (`extensions/index.ts`, `core.ts`, `print.ts`) |
-| Manifest | `.claude-plugin/plugin.json` + `hooks/hooks.json` | `plugin.json` (`antigravity.google/schemas/v1/plugin.json`) | `package.json` (`pi.extensions` + `pi.skills`, `"files"` array) |
-| User Commands | `/swarm`, `/swarm-board`, `/swarm-team`, `/swarm-bridge:agent-board` | `/swarm-bridge:swarm`, `/swarm-bridge:board`, `/swarm-bridge:team`, `/swarm-bridge:agent-board` | `/swarm`, `/swarm-board`, `/swarm-team` |
-| Installed Skills | `skills/agent-board` | `skills/swarm`, `skills/board`, `skills/team`, `skills/agent-board` | `skills/agent-board` |
-| Model Surface | `agent-board` skill + the read-only command forms and `/swarm-team save`; the rest is refused by origin | `board` (read-only) + `agent-board` skill; `swarm`/`team` user-only | `swarm_read`, `swarm_post`, `swarm_wait` tools + `agent-board` skill |
-| Wake / Inbox | `$.clock.every` poll (after first command) + toast; wakes sessions for `crew` workers only; other topics: background `comm.py wait` or `Monitor` | `hooks/inbox.py` + background `comm.py wait` + `bridge-native` | `setInterval` poll + status line + `swarm_wait` |
-| Validation | `claude plugin validate .`, `claude plugin test .`, `unittest` (`tests/` + `core/tests/`) | `unittest` (`tests/` + `core/tests/`), `agy plugin validate --strict .` | `npm run typecheck`, `npm run test:extension`, `npm pack --dry-run`, `bench/run.py --check` |
+| Runtime | TypeScript hooks module, `hooks/register.tsx` | Python hook and Markdown skills | TypeScript extension, `extensions/index.ts` |
+| Manifest | `.claude-plugin/plugin.json`, `hooks/hooks.json` | `plugin.json` | `package.json` (`pi.extensions`, `pi.skills`, `files`) |
+| User commands | `/swarm`, `/swarm-board`, `/swarm-team` | `/swarm-bridge:swarm`, `:board`, `:team` | `/swarm`, `/swarm-board`, `/swarm-team` |
+| Model surface | `agent-board`, read-only command forms, `/swarm-team save` | `agent-board`, `board` | `agent-board`, `swarm_read`, `swarm_post`, `swarm_wait` |
+| Wake-up | poll for topic `crew`; else `comm.py wait` or `Monitor` | `hooks/inbox.py`, `comm.py wait` | status poll, `swarm_wait` |
+| Agent guide | `AGENTS.md` | `docs/agents.md` (strict validation refuses a root one) | `AGENTS.md` |
 
-## 3. `claude-swarm-bridge` Specific Invariants
+## Verify
 
-- **User-vs-model boundary:** Every `command.run` handler in `hooks/register.tsx` checks `e.origin.kind` (`composer` or `bridge` is the user) before it does anything else. Allowlist what the model may do (`isBoardRead`, `isOpenTeam`, the read-only `/swarm` words); never list what it may not. A new subcommand is user-only until a test in `tests/swarm.test.tsx` says otherwise.
-- **Display-only output:** Commands return `isTextDisplayOnly: true`. Only a bare `/swarm-team` and `/swarm-team compose` hand text to the model.
-- **Inline only:** No panes, overlays or fullscreen views. Output goes to the scrollback and a finished run shows a toast. Strip control and bidi characters (`clean` in `hooks/core.ts`) before showing agent text.
-- **Quiet until used:** No process and no timer starts before the first command (`activate`); a module reload keeps what was switched on. A nested `claude` turn started by `core/agents.py` therefore stays idle; the module does not read `SWARM_TURN`, so keep it that way or add the guard.
-- **No shell, text over stdin:** `hooks/core.ts` runs `python3` with an argument list. Problem, change, say, answer and worker brief text goes over stdin. `/swarm-board say` and `/swarm-team learn` text travels as one argument, never through a shell.
-- **Workers:** `/swarm worker` is capped by `maxWorkers`, posts the brief on topic `crew` first, and is told to stop rather than killed. Wake-up prompts carry message ids, never message bodies.
-- **State:** What must survive a module reload lives in `hooks/state.ts`. Change the `shape` tag when a stored value changes shape.
-- **Agent guide filename:** Keep this guide in `AGENTS.md`. `claude plugin validate` warns about a root `CLAUDE.md`, and `--strict` fails on it.
-- **Skill references:** `../../core/*.py` paths in `skills/*/SKILL.md` must resolve (`tests/test_package.py`). `claude plugin test` cannot read files, so checks on shipped text belong in that Python test.
-- **No approval-bypass flags:** Never add approval-skipping or hook-bypassing flags in code, skills, or docs.
-
-## 4. Verification Commands
-
-Run before committing or opening a PR:
+Run all of it before a commit or a pull request. The core tests take about two minutes; the others take seconds.
 
 ```sh
 python3 -B core/verify.py
-python3 -B -m unittest discover -s core/tests -v
-python3 -B -m unittest discover -s tests -v
-claude plugin validate .
+python3 -B -m unittest discover -s core/tests
+python3 -B -m unittest discover -s tests
+claude plugin validate --strict .
 claude plugin test .
 ruff check .
-markdownlint-cli2 "**/*.md"
+git ls-files -z '*.md' | xargs -0 markdownlint-cli2
 ```
