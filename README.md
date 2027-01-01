@@ -72,6 +72,7 @@ These are enough for most work:
 | `/swarm status` | Every solve in this repository |
 | `/swarm-board` | Read what the agents said to each other |
 | `/swarm-team` | See and choose who works |
+| `/swarm-bridge:agent-board` (skill, also used by Claude) | Open-board cross-harness coordination (`lead`/`join`/`peer` via `core/comm.py`), rich board reports, and hash-chained proof ledger (`core/proof.py`) |
 
 [docs/commands.md](docs/commands.md) has all of them, with the options.
 
@@ -136,13 +137,14 @@ handled.
 
 ```sh
 python3 -B -m unittest discover -s core/tests
+python3 -B -m unittest discover -s tests
 claude plugin validate .
 claude plugin test .
 claude --plugin-dir .
 ```
 
 `core/` is the same in all three plugins and works on its own: `python3 core/swarm.py --help`. See
-[CONTRIBUTING.md](CONTRIBUTING.md).
+[CONTRIBUTING.md](CONTRIBUTING.md), and [AGENTS.md](AGENTS.md) for coding agents.
 
 ## Proof ledger
 
