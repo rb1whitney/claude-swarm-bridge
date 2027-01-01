@@ -3,8 +3,8 @@ import type { Register } from 'claude-code'
 import { perform, printed, solve, workIn } from './actions'
 import { NAME_RE, ctx, refresh, render, swarm } from './core'
 import type { $ } from './core'
-import { addWorker, stopWorker, tick, turnEnded } from './workers'
-import { getRuns, getView, getWorkers, setView } from './state'
+import { addWorker, isWatching, stopWorker, tick, turnEnded } from './workers'
+import { getRuns, getView, setView } from './state'
 
 const POLL_MS = 3000
 const IDLE_TICKS = 5 // with nobody working, look only every fifth time
@@ -84,7 +84,7 @@ function startTimer($: $): void {
 async function poll($: $): Promise<void> {
   // A slow disk must not stack polls on top of each other.
   if (isPolling) return
-  const isBusy = (await getRuns($)).some(r => r.is_running) || (await getWorkers($)).some(w => !w.isStopped)
+  const isBusy = (await getRuns($)).some(r => r.is_running) || (await isWatching($))
   ticks += 1
   if (!isBusy && ticks % IDLE_TICKS !== 0) return
   isPolling = true

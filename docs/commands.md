@@ -16,7 +16,7 @@
 | `/swarm cancel` | Stop working agents |
 | `/swarm status` | Every solve in this repository |
 | `/swarm answer <text>` | Say who should work on it, or answer what the agents asked |
-| `/swarm worker <name> <job>` | Start a Claude worker that reports back on the board; `/swarm stop <name>` ends it |
+| `/swarm worker <name> <job>` | Start a Claude worker that reports back on the board; `/swarm stop <name>` ends it after its current step, and its last report still arrives for 10 minutes |
 | `/swarm-board [#\|topic]` | List the board, or read one topic |
 | `/swarm-board diff`, `/swarm-board say <message>` | See a diff; post as you |
 | `/swarm-board <topic> report` | One page about a run: disputes, evidence and gaps |

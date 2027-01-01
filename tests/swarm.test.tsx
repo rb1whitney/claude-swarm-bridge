@@ -26,6 +26,7 @@ async function start($: any, on: On, first: object[] = [], reply: (argv: string[
   const seen = {
     runs: first, calls: [] as string[][], stdins: [] as string[], cwds: [] as (string | undefined)[], toasts: [] as string[], sends: [] as any[],
     prompts: [] as string[], spawns: [] as any[], opened: 0, posts: [] as Post[], commands: [] as any[],
+    refusal: '', // what a hook says when it keeps a prompt out
   }
   on('command.register', (_, e) => { seen.commands.push([e.name, e.immediate]); return { value: { command: e.name } } })
   on('ui.open', () => { seen.opened += 1; return { value: { isPlaced: true } } })
@@ -46,7 +47,12 @@ async function start($: any, on: On, first: object[] = [], reply: (argv: string[
   })
   on('agent.spawn', (_, e) => { seen.spawns.push(e); return { model: 'test', agentId: `a${seen.spawns.length}` } })
   on('session.send', (_, e) => { seen.sends.push(e); return { isDelivered: true } as never })
-  on('prompt.submit', (_, e) => { seen.prompts.push(e.text); return { text: e.text } as never })
+  on('prompt.submit', (_, e) => {
+    if (seen.refusal) return { drop: seen.refusal } as never
+    seen.prompts.push(e.text)
+    return { text: e.text } as never
+  })
+  on('turn.complete', (_, e) => ({ text: e.answer }))
   const clock = mock.clock(on)
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   const call = (command: string) => (args: string, kind: 'composer' | 'model' = 'composer') =>
@@ -55,7 +61,11 @@ async function start($: any, on: On, first: object[] = [], reply: (argv: string[
   const ran = (name: string) => seen.calls.filter(c => c[1] === name)
   // What render.py was asked to draw, without the command names that always lead.
   const drawn = () => seen.calls.filter(c => c[0]?.endsWith('render.py')).map(c => c.slice(7))
-  return { seen, clock, cmd, board: call('swarm-board'), team: call('swarm-team'), ran, drawn }
+  const post = (from: string, to: string[], type: string) =>
+    seen.posts.push({ id: `00${seen.posts.length + 1}-${from}`, ts: '2026-01-01T10:00:00Z', from, to, type, body: 'SECRET TEXT' })
+  const endTurn = (agentId?: string) => $.turn.complete(
+    { answer: '', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer', ...(agentId ? { agentId } : {}) })
+  return { seen, clock, cmd, post, endTurn, board: call('swarm-board'), team: call('swarm-team'), ran, drawn }
 }
 
 test('nothing runs until the user uses a command', async ($, on) => {
@@ -259,9 +269,7 @@ test('a status that cannot be read is said, with where to look', async ($, on) =
 })
 
 test('a worker is briefed, woken by its messages, and its reports wake this session once', { options: { maxWorkers: 1 } }, async ($, on) => {
-  const { seen, clock, cmd } = await start($, on)
-  const post = (from: string, to: string[], type: string) =>
-    seen.posts.push({ id: `00${seen.posts.length + 1}-${from}`, ts: '2026-01-01T10:00:00Z', from, to, type, body: 'SECRET TEXT' })
+  const { seen, clock, cmd, post } = await start($, on)
   post('old', ['claude'], 'done')
   expect(await cmd('worker tester write tests')).toMatch(/tester is working/)
   expect(seen.spawns[0].prompt).toMatch(/Brief: write tests/)
@@ -282,6 +290,72 @@ test('a worker is briefed, woken by its messages, and its reports wake this sess
   expect(seen.prompts[0]).not.toMatch(/SECRET TEXT/)
   expect(await cmd('stop tester')).toMatch(/stops after/)
   expect(await cmd('stop tester')).toMatch(/No worker is active/)
+})
+
+test('a report that arrives during a turn wakes this session once that turn has ended', async ($, on) => {
+  const { seen, clock, cmd, post, endTurn } = await start($, on)
+  post('claude', ['tester'], 'brief')
+  await cmd('worker tester write tests')
+  await clock.advance(3000)
+  post('tester', ['claude'], 'done') // 002
+  await clock.advance(3000)
+  expect(seen.prompts.length).toBe(1)
+  post('tester', ['claude'], 'blocker') // 003
+  await clock.advance(3000)
+  post('tester', ['claude'], 'done') // 004
+  await clock.advance(3000)
+  await endTurn('a1') // a worker's turn is not this session's
+  await clock.advance(3000)
+  expect(seen.prompts.length).toBe(1)
+
+  await endTurn()
+  await clock.advance(3000)
+  expect(seen.prompts.length).toBe(2)
+  expect(seen.prompts[1]).toMatch(/003-tester \(blocker\), 004-tester \(done\)/)
+  expect(seen.prompts[1]).not.toMatch(/002-tester|SECRET TEXT/)
+  await endTurn()
+  await clock.advance(30_000)
+  expect(seen.prompts.length).toBe(2) // delivered once
+})
+
+test('a wake-up that was refused is kept for after the next turn', async ($, on) => {
+  const { seen, clock, cmd, post, endTurn } = await start($, on)
+  post('claude', ['tester'], 'brief')
+  await cmd('worker tester write tests')
+  await clock.advance(3000)
+  seen.refusal = 'not now'
+  post('tester', ['claude'], 'done')
+  await clock.advance(3000)
+  seen.refusal = ''
+  await clock.advance(30_000)
+  expect(seen.prompts.length).toBe(0) // it does not keep knocking
+  await endTurn()
+  await clock.advance(3000)
+  expect(seen.prompts[0]).toMatch(/002-tester \(done\)/)
+})
+
+test('the last report of a stopped worker still wakes this session, for a limited time', async ($, on) => {
+  const { seen, clock, cmd, post, endTurn } = await start($, on)
+  post('claude', ['tester'], 'brief')
+  await cmd('worker tester write tests')
+  await clock.advance(3000)
+  await cmd('stop tester')
+  expect(seen.sends.length).toBe(1) // the request to stop
+  await clock.advance(60_000)
+  post('claude', ['tester'], 'handoff')
+  post('tester', ['claude'], 'done') // 003
+  await clock.advance(3000)
+  expect(seen.prompts.length).toBe(1)
+  expect(seen.prompts[0]).toMatch(/003-tester \(done\)/)
+  expect(seen.sends.length).toBe(1) // a stopped worker is not woken again
+
+  await endTurn()
+  await clock.advance(10 * 60_000)
+  const reads = seen.calls.filter(c => c[1] === 'board').length
+  post('tester', ['claude'], 'done')
+  await clock.advance(60_000)
+  expect(seen.prompts.length).toBe(1)
+  expect(seen.calls.filter(c => c[1] === 'board').length).toBe(reads) // nobody looks at the board any more
 })
 
 test('an action not possible now says why', async ($, on) => {
