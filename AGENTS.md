@@ -21,7 +21,7 @@ Claude Code plugin `swarm-bridge`: one problem goes to several agents, the user 
 |.claude-plugin:{plugin.json,marketplace.json}
 |hooks:{hooks.json,register.tsx,actions.ts,core.ts,state.ts,workers.ts}
 |types:{index.d.ts}
-|core:{PROTOCOL.md,README.md,agents.py,comm.py,env.py,flow.py,manifest.json,message.schema.json,proof.py,record.py,render.py,report.py,retro.py,swarm.py,verify.py}
+|core:{PROTOCOL.md,README.md,agents.py,comm.py,env.py,evals.py,flow.py,manifest.json,message.schema.json,proof.py,record.py,render.py,report.py,retro.py,swarm.py,verify.py}
 |tests:{swarm.test.tsx,test_package.py}
 |docs:{commands.md,how-it-works.md,proof-ledger.md,troubleshooting.md,usage.md}
 |.github/workflows:{ci.yml,core-sync.yml,macos.yml}
