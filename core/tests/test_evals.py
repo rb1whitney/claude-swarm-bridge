@@ -47,11 +47,12 @@ class TestCoreEvals(unittest.TestCase):
             self.assertIn("CLAUDE.md", detail)
 
     def test_pi_missing_skills_or_extensions_or_bench_fails_contract(self) -> None:
+        pi_cfg = {"extensions": ["./extensions"], "skills": ["./skills"]}
         with tempfile.TemporaryDirectory(prefix="test_pi_bad_") as tmp:
             root = Path(tmp)
             # Missing skills in files[]
             (root / "package.json").write_text(
-                json.dumps({"name": "pi-swarm-bridge", "pi": {"extensions": ["./extensions"], "skills": ["./skills"]}, "files": ["extensions"]}),
+                json.dumps({"name": "pi-swarm-bridge", "pi": pi_cfg, "files": ["extensions"]}),
                 encoding="utf-8",
             )
             st, detail = evals._case_harness_contract(root)
@@ -60,7 +61,7 @@ class TestCoreEvals(unittest.TestCase):
 
             # Missing extensions in files[]
             (root / "package.json").write_text(
-                json.dumps({"name": "pi-swarm-bridge", "pi": {"extensions": ["./extensions"], "skills": ["./skills"]}, "files": ["skills"]}),
+                json.dumps({"name": "pi-swarm-bridge", "pi": pi_cfg, "files": ["skills"]}),
                 encoding="utf-8",
             )
             st2, detail2 = evals._case_harness_contract(root)
@@ -69,7 +70,7 @@ class TestCoreEvals(unittest.TestCase):
 
             # Both in files[] but missing bench/run.py -> must FAIL (never report files+bench=ok)
             (root / "package.json").write_text(
-                json.dumps({"name": "pi-swarm-bridge", "pi": {"extensions": ["./extensions"], "skills": ["./skills"]}, "files": ["skills", "extensions"]}),
+                json.dumps({"name": "pi-swarm-bridge", "pi": pi_cfg, "files": ["skills", "extensions"]}),
                 encoding="utf-8",
             )
             st3, detail3 = evals._case_harness_contract(root)

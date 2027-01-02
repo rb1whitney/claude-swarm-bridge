@@ -24,7 +24,7 @@ import sys
 import tempfile
 import time
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
@@ -244,16 +244,24 @@ def _case_skill_routing_and_abstain(repo_root: Path) -> tuple[str, str]:
         return (len(q & toks) / len(q)) if q else 0.0
 
     # Positive check: board/proof prompt must route to agent-board
-    pos_scores = sorted(((n, _score("shared board lead join proof ledger verify", t)) for n, t in entries), key=lambda x: (-x[1], x[0]))
+    pos_scores = sorted(
+        ((n, _score("shared board lead join proof ledger verify", t)) for n, t in entries),
+        key=lambda x: (-x[1], x[0]),
+    )
     if pos_scores[0][0] != "agent-board" or pos_scores[0][1] < 0.35:
         return "FAIL", f"positive prompt misrouted: top={pos_scores[0]}"
 
     # Negative check: out-of-scope cooking prompt must abstain (< 0.35 across all skills)
-    neg_scores = sorted(((n, _score("bake sourdough bread temperature oven", t)) for n, t in entries), key=lambda x: (-x[1], x[0]))
+    neg_scores = sorted(
+        ((n, _score("bake sourdough bread temperature oven", t)) for n, t in entries),
+        key=lambda x: (-x[1], x[0]),
+    )
     if neg_scores[0][1] >= 0.35:
         return "FAIL", f"out-of-scope prompt false-routed to {neg_scores[0]}"
 
-    return "PASS", f"skills={len(entries)} pos_top={pos_scores[0][0]}({pos_scores[0][1]:.2f}) neg_max={neg_scores[0][1]:.2f}"
+    pos_name, pos_val = pos_scores[0]
+    neg_val = neg_scores[0][1]
+    return "PASS", f"skills={len(entries)} pos_top={pos_name}({pos_val:.2f}) neg_max={neg_val:.2f}"
 
 
 def record_telemetry(
@@ -268,7 +276,7 @@ def record_telemetry(
     error_summary: str | None,
     jsonl_path: Path | None = None,
 ) -> dict[str, Any]:
-    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ts = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     lat = f"{Decimal(str(latency_ms)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP):.2f}"
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(str(db_path))) as conn:
@@ -276,10 +284,22 @@ def record_telemetry(
         cur = conn.execute(
             """
             INSERT INTO bridge_eval_telemetry
-                (ts_utc, harness, core_hash, plugin_hash, latency_ms, exit_status, passed, skipped, total, error_summary)
+                (ts_utc, harness, core_hash, plugin_hash, latency_ms,
+                 exit_status, passed, skipped, total, error_summary)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (ts, fps["harness"], fps["core_hash"], fps["plugin_hash"], lat, int(exit_status), passed, skipped, total, error_summary),
+            (
+                ts,
+                fps["harness"],
+                fps["core_hash"],
+                fps["plugin_hash"],
+                lat,
+                int(exit_status),
+                passed,
+                skipped,
+                total,
+                error_summary,
+            ),
         )
         eid = cur.lastrowid
         conn.commit()
@@ -378,7 +398,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Run zero-token shared swarm-bridge evals + telemetry for this checkout (trusted checkouts only)."
     )
-    ap.add_argument("--no-telemetry", action="store_true", help="Skip writing SQLite and JSONL telemetry under state_dir()")
+    ap.add_argument(
+        "--no-telemetry",
+        action="store_true",
+        help="Skip writing SQLite and JSONL telemetry under state_dir()",
+    )
     ap.add_argument("--json", action="store_true", help="Emit full machine-readable JSON report")
     args = ap.parse_args(argv)
 
